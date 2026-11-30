@@ -1082,7 +1082,25 @@ body.resizing .rail, body.resizing .track { transition: none; }
 .sc-sec-h { display: flex; align-items: center; gap: 8px; }
 .sc-cards { display: grid; gap: 14px; min-width: 0; }
 .sc-hint { margin: 6px 0 10px; font-size: 13px; line-height: 1.5; color: var(--muted); }
-.sc-kv { font-size: 14px; grid-template-columns: minmax(0, 170px) minmax(0, 1fr); }
+.sc-kv { font-size: 15px; grid-template-columns: minmax(0, 176px) minmax(0, 1fr); gap: 10px 14px; }
+.sc-kv dt { font-size: 16px; line-height: 1.4; color: var(--muted); }
+.sc-kv dd { line-height: 1.45; }
+/* Triage notes: a plain list with lines between the notes; New note sits beside the heading */
+.notes-card .nc-new { flex-shrink: 0; }
+.notes-card .nc-earlier { margin-top: 6px; }
+.notes-card .nc { border-bottom: 1px solid var(--border-strong); }
+.notes-card .nc-row { min-height: 50px; padding: 8px; border-radius: 0; }
+.notes-card .nc-sum { font-size: 15px; }
+.notes-card .nc-full { padding: 0 8px 14px 18px; }
+.notes-card .nc-full p { font-size: 15px; }
+/* Lab summary in the sidecard: larger headers, results on the right, thresholds under the table */
+.ev-card .lsum thead th { padding: 10px; font-size: 16px; letter-spacing: 0.04em; }
+.ev-card .lsum .c { text-align: center; }
+.ev-card .lsum .c .spark { display: inline-block; vertical-align: middle; }
+.ev-card .lsum .recent { font-size: 13px; }
+.ev-card .lsum .lab-val { text-decoration-style: solid; text-decoration-color: currentColor; }
+.ev-card .thr-below { margin: 14px 0 0; font-size: 16px; color: var(--ink-2); }
+.ev-card .thr-below strong { color: var(--ink); }
 .sc-kv dd { overflow-wrap: anywhere; }
 .rec .rec-t { margin-top: 4px; font-size: 24px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.3; color: var(--ink); }
 .rec-v { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
@@ -1393,7 +1411,7 @@ let RECORD = [
   { k: 'Clinical question', v: 'Persistent low lymphocyte count over six months. Patient asymptomatic, no recurrent infections. Please evaluate and advise.' },
   { k: 'Orders on the referral', v: 'No order data returned — cannot confirm one was never placed', missing: true },
   { k: 'Outside records', v: '9 pages received Oct 27 · includes the Allergy and Immunology evaluation of Oct 22' },
-  { k: 'Prior hematology contact', v: 'No record on file for this MRN in the last 3 years' }
+  { k: 'Prior hematology', v: 'No record on file for this MRN in the last 3 years' }
 ];
 // What the tree reads. V1 is what the AI found in the chart; overrides and the companion add versions.
 const CBC_RANGE = {
@@ -1463,7 +1481,7 @@ const CASES = {
       { k: 'Clinical question', v: 'Low lymphocytes on two CBCs six weeks apart. Mild fatigue, no fevers or weight loss. Please assess.' },
       { k: 'Orders on the referral', v: 'CBC with differential, Nov 4 · CMP and LDH ordered for the visit' },
       { k: 'Outside records', v: 'None needed · internal chart' },
-      { k: 'Prior hematology contact', v: 'No record on file for this MRN in the last 3 years' }
+      { k: 'Prior hematology', v: 'No record on file for this MRN in the last 3 years' }
     ],
     chart: {
       cbc: [
@@ -1496,7 +1514,7 @@ const CASES = {
       { k: 'Clinical question', v: 'Recurrent chest infections this year and a low lymphocyte count twice. Could this be an immune problem?' },
       { k: 'Orders on the referral', v: 'CBC with differential, Oct 1 and Nov 9' },
       { k: 'Outside records', v: 'None · internal chart' },
-      { k: 'Prior hematology contact', v: 'No record on file for this MRN in the last 3 years' }
+      { k: 'Prior hematology', v: 'No record on file for this MRN in the last 3 years' }
     ],
     chart: {
       cbc: [
@@ -1526,7 +1544,7 @@ const CASES = {
       { k: 'Clinical question', v: 'Low lymphocytes and low neutrophils on the latest CBC. Weight loss of 4 kg over three months.' },
       { k: 'Orders on the referral', v: 'CBC with differential, Oct 24' },
       { k: 'Outside records', v: 'None · internal chart' },
-      { k: 'Prior hematology contact', v: 'No record on file for this MRN in the last 3 years' }
+      { k: 'Prior hematology', v: 'No record on file for this MRN in the last 3 years' }
     ],
     chart: {
       cbc: [
@@ -1554,7 +1572,7 @@ const CASES = {
       { k: 'Clinical question', v: 'Low lymphocyte count on two CBCs this summer. Otherwise well. Is this significant?' },
       { k: 'Orders on the referral', v: 'CBC with differential, Aug 3 and Sep 14' },
       { k: 'Outside records', v: 'None · internal chart' },
-      { k: 'Prior hematology contact', v: 'No record on file for this MRN in the last 3 years' }
+      { k: 'Prior hematology', v: 'No record on file for this MRN in the last 3 years' }
     ],
     chart: {
       cbc: [
@@ -2289,7 +2307,7 @@ const SUPP = [
   ['Spleen', null, 'Not documented in the referral or outside records'],
   ['Active medications', null, 'Not in the referral packet'],
   ['Outside records', '9 pages received Oct 27 · includes the Allergy and Immunology evaluation of Oct 22'],
-  ['Prior hematology contact', 'No record on file for this MRN in the last 3 years']
+  ['Prior hematology', 'No record on file for this MRN in the last 3 years']
 ];
 
 const presence = (st, label) => `<span class="pa ${st}">${label}</span>`;
@@ -2347,15 +2365,14 @@ function evidenceCard(only) {
         <th scope="row">${labLinks(label)} <span class="u">${unit}</span></th>
         <td class="r mono">${ev.sets.length}</td>
         <td class="r mono ${out.length ? 'low' : ''}">${out.length}</td>
-        <td>${trendSvg(ev.sets, k, false)}</td>
-        <td class="recent">${ev.sets.slice().reverse().map((x) => val(k, x)).join('<br>')}</td>
+        <td class="c">${trendSvg(ev.sets, k, false)}</td>
+        <td class="recent r">${ev.sets.slice().reverse().map((x) => val(k, x)).join('<br>')}</td>
       </tr>${editRow(k)}`;
     }).join('');
-    body = `<div class="thr"><strong>Thresholds used:</strong> ALC below 1.0 K/µL is low. WBC 4.0–11.0, Hgb 12.0–15.5, Plt 150–400, ANC 1.8–7.7.</div>
-      <div class="lsum-wrap"><table class="lsum">
-        <thead><tr><th scope="col">Test</th><th scope="col" class="r">n</th><th scope="col" class="r">Out of range</th><th scope="col">Trend</th><th scope="col">Recent</th></tr></thead>
+    body = `<div class="lsum-wrap"><table class="lsum">
+        <thead><tr><th scope="col">Test</th><th scope="col" class="r">n</th><th scope="col" class="r">Out of range</th><th scope="col" class="c">Trend</th><th scope="col" class="r">Results</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
-      <div class="thr" style="margin: 10px 0 0">Shaded: the reference range. Amber points are out of range. ${editable ? 'Click a result to change it; the change is saved as a new version.' : `You're looking at V${viewed.n}; go back to the latest to change a result.`}</div>`;
+      <div class="thr thr-below"><strong>Thresholds used:</strong> ALC below 1.0 K/µL is low. WBC 4.0–11.0, Hgb 12.0–15.5, Plt 150–400, ANC 1.8–7.7.${editable ? '' : ` You're looking at V${viewed.n}; go back to the latest to change a result.`}</div>`;
   } else if (tab === 'testing') {
     body = testingRows(ev);
   } else {
@@ -3739,35 +3756,32 @@ function draftProgressNote(p) {
   return lines.join('\n');
 }
 
-// Notes: the earlier notes (shown first) and a new note (AI draft, editable, saved into the log), as two subtabs.
+// Triage notes: the notes on file, newest first and open; New note swaps in an AI draft to edit and save.
 function notesCard(p) {
   const o = outFor(p);
   if (!o.pnoteEdited) o.pnote = draftProgressNote(p);
   const log = (S.added[p.mrn] || []).concat(hasCase(p.mrn) ? NOTES : []);
   const sub = S.noteSub === 'new' ? 'new' : 'earlier';
-  const t = (id, label) => `<button type="button" role="tab" aria-selected="${sub === id}" data-act="noteSub" data-v="${id}">${label}</button>`;
   const pills = (n) => `${n.tag ? `<span class="pill xs ${tagTone(n.tag)}">${esc(n.tag)}</span>` : ''}${n.fresh ? '<span class="pill xs t-new">Just added</span>' : ''}`;
   const body = sub === 'new'
     ? `<label class="sr-only" for="outPnote">New note</label>
       <textarea class="field out-text" id="outPnote" data-out="pnote" rows="6">${esc(o.pnote)}</textarea>
       <div class="out-acts"><button type="button" class="btn primary sm" data-act="pnoteSave">Save note</button>
-        <button type="button" class="btn secondary sm" data-act="pnoteReset">Reset AI draft</button>
-        ${S.noteSaved === p.mrn ? '<span class="out-ok" role="status">Saved to earlier notes</span>' : ''}</div>`
+        <button type="button" class="btn secondary sm" data-act="pnoteCancel">Cancel</button></div>`
     : log.length ? `<ul class="nc-list nc-earlier">${log.map((n, i) => {
         const key = p.mrn + '|' + n.date + '|' + (n.sum || n.text).slice(0, 20);
         // The most recent note starts open; any note stays as Melissa last left it.
         const open = key in S.noteOpen ? S.noteOpen[key] : i === 0;
         return `<li class="nc ${open ? 'open' : ''}">
           <button type="button" class="nc-row" data-act="noteSet" data-v="${open ? 'c' : 'o'}:${esc(key)}" aria-expanded="${open}">
-            <span class="nc-ic">${noteIcon(n)}</span><span class="nc-sum">${esc(noteSummary(n))}</span><span class="nc-d">${esc(n.date)}</span>
+            <span class="nc-sum">${esc(noteSummary(n))}</span><span class="nc-d">${esc(n.date)}</span>
           </button>
           ${open ? `<div class="nc-full"><div class="nc-meta">${esc(n.who)} ${pills(n)}</div><p>${esc(n.text)}</p></div>` : ''}
         </li>`;
       }).join('')}</ul>` : `<div class="aw-none" style="padding: 4px 0">No notes on ${esc(p.name)} yet.</div>`;
   return `<section class="card out-card notes-card">
-      <div class="card-h"><h2 class="sc-h2 grow">Notes</h2></div>
-      <div class="ctabs" role="tablist" aria-label="Notes">${t('earlier', `Earlier notes · ${log.length}`)}${t('new', 'New note')}</div>
-      <div class="cbody" role="tabpanel">${body}</div>
+      <div class="card-h"><h2 class="sc-h2 grow">Triage Notes</h2>${sub === 'new' ? '' : '<button type="button" class="btn secondary nc-new" data-act="noteSub" data-v="new">New note</button>'}</div>
+      <div class="cbody">${body}</div>
     </section>`;
 }
 
@@ -4001,10 +4015,10 @@ const ACT = {
     const text = (o.pnote || '').trim();
     if (!text) { showToast('Write the note before saving it.'); return; }
     logNote('', text);
-    o.pnoteEdited = false; S.noteSaved = p.mrn;
+    o.pnoteEdited = false; S.noteSub = 'earlier';
     showToast('Note saved.');
   },
-  pnoteReset: () => { const p = byMrn(S.current); const o = outFor(p); o.pnoteEdited = false; S.noteSaved = ''; },
+  pnoteCancel: () => { const p = byMrn(S.current); outFor(p).pnoteEdited = false; S.noteSub = 'earlier'; },
   outAdd: () => { const p = byMrn(S.current); outFor(p).reqs.push({ to: '', body: '' }); },
   outRemove: (v) => { const p = byMrn(S.current); outFor(p).reqs.splice(+v, 1); S.copied = ''; },
   toQueue: () => { S.home = 'cards'; S.view = 'queue'; S.side = false; S.tree = null; S.railCollapsed = false; S.trackCollapsed = true; S.searchMsg = ''; S.drawer = null; },
