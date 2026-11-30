@@ -1039,7 +1039,7 @@ body.resizing .rail, body.resizing .track { transition: none; }
 .sidecard .sc-cols { column-gap: 28px; }
 .sidecard .sc-body { row-gap: 22px; }
 /* Card headings in the sidecard, at H2 size */
-.sc-h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; color: var(--ink); }
+.sc-h2 { margin: 0; font-size: 32px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; color: var(--ink); }
 .rec .sc-h2 { margin-bottom: 10px; }
 @container (max-width: 880px) { .sc-cols { grid-template-columns: minmax(0, 1fr); } }
 .sc-head { flex-shrink: 0; display: flex; align-items: flex-start; gap: 10px 28px; padding: 18px 16px 12px 22px; }
@@ -1084,7 +1084,7 @@ body.resizing .rail, body.resizing .track { transition: none; }
 .sc-hint { margin: 6px 0 10px; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .sc-kv { font-size: 14px; grid-template-columns: minmax(0, 170px) minmax(0, 1fr); }
 .sc-kv dd { overflow-wrap: anywhere; }
-.rec .rec-t { margin-top: 4px; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; color: var(--ink); }
+.rec .rec-t { margin-top: 4px; font-size: 24px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.3; color: var(--ink); }
 .rec-v { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
 .rec-was { font-size: 13px; color: var(--muted); }
 .rec .exec-lines { font-size: 14px; }
@@ -1102,24 +1102,23 @@ body.resizing .rail, body.resizing .track { transition: none; }
 /* Nodes sit above the connector lines; the 4px padding is taken back by the margin so nothing moves */
 .vt-node { position: relative; z-index: 1; width: calc(100% + 8px); margin: -4px; display: flex; align-items: center; gap: 12px; padding: 4px; border: 0; background: transparent; text-align: left; font: inherit; color: var(--ink); cursor: pointer; border-radius: 10px; }
 .vt-node .sn-txt { padding: 2px 0; }
-.vt-node .sn-t { font-size: 14px; }
-.vt-node .sn-s { font-size: 13px; }
+.vt-node .sn-t { font-size: 24px; font-weight: 500; letter-spacing: -0.015em; line-height: 1.25; }
+.vt-node .sn-s { font-size: 16px; }
+.vt-branch .vt-node .sn-t { font-size: 14px; letter-spacing: 0; }
+.vt-branch .vt-node .sn-s { font-size: 13px; }
 .vt-node:hover .sn-t { text-decoration: underline; text-underline-offset: 2px; }
 .vt-node.on .sn-ic { border-color: var(--primary); background: var(--blue-bg); color: var(--primary); }
 .vt-node.on.end .sn-ic { border-color: var(--amber-dot); background: var(--amber-bg); color: var(--amber); }
 .vt-node.on.end.met .sn-ic { border-color: var(--green); background: var(--green-bg); color: var(--green); }
 /* Steps not reached yet and the If-not-met boxes share one grey */
 .vt-node.off .sn-ic { background: #F1F3F4; border-color: #E1E4E6; color: var(--ink-3); }
-.vt-node.off .sn-t { color: var(--muted); font-weight: 500; }
+.vt-node.off .sn-t { color: var(--ink); font-weight: 500; }
+.vt-branch .vt-node.off .sn-t { color: var(--muted); }
 /* The selected node's box is solid, so the connector lines stop at its edge instead of running through it */
 .vt-node.sel { background: var(--primary); border-radius: 12px; }
 .vt-node.sel .sn-t, .vt-node.sel.off .sn-t { color: #FFFFFF; }
 .vt-node.sel .sn-s { color: #E9EFF8; }
 .vt-node.sel:hover .sn-t { text-decoration-color: #FFFFFF; }
-/* The selected step reaches across the gap and joins the documents panel, in one colour */
-/* The band runs across the gap and ends exactly at the documents panel's edge */
-.dt-grid > .vt .vt-node.sel { width: calc(100% + 24px); margin-right: -20px; }
-.dt-grid > .vt .vt-branch .vt-node.sel { width: calc(100% + 40px); margin-right: -36px; }
 /* The selected step's icon sits in the band itself: same dark blue, no outline, white icon */
 .vt-node.sel .sn-ic, .vt-node.sel.on .sn-ic, .vt-node.sel.off .sn-ic, .vt-node.sel.on.end .sn-ic, .vt-node.sel.on.end.met .sn-ic { background: var(--primary); border-color: transparent; color: #FFFFFF; }
 .vt-branch { margin: 14px 0 0 52px; padding: 14px 16px; border-left: 2px dashed #CDD2D5; border-radius: 0 10px 10px 0; background: #F1F3F4; }
@@ -1130,18 +1129,18 @@ body.resizing .rail, body.resizing .track { transition: none; }
 
 /* The document panel beside the sidecard's content */
 /* The decision tree spans the sidecard: steps on the left, the evidence for the picked step on the right */
-.dt-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; align-items: stretch; margin-top: 4px; }
+.dt-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: stretch; }
+.dt-col { min-width: 0; }
 @container (max-width: 880px) { .dt-grid { grid-template-columns: minmax(0, 1fr); } }
 /* The documents panel runs the height of the tree: white inside, outlined in the selected step's dark blue so the two join */
 /* The documents panel: no outline; its content stays in view while the steps scroll */
 .ev-panel { position: relative; min-width: 0; padding: 0 0 21px; border-radius: 0; background: var(--surface); border: 0; }
 /* The tree's heading stays pinned at the top while the steps scroll under it; the documents stay in view below it */
-.dt-head { position: sticky; top: -16px; z-index: 3; margin: -16px -18px 0; padding: 16px 18px 2px; background: var(--surface); }
-.dt-head .sc-hint { margin-bottom: 8px; }
-.evp-inner { position: sticky; top: 63px; z-index: 2; margin: 0; padding: 22px 24px 0; background: var(--surface); }
+.dt-head { position: sticky; top: -16px; z-index: 3; margin: -16px -4px 0 -18px; padding: 16px 4px 2px 18px; background: var(--surface); }
+.dt-head .sc-hint { margin: 8px 0 16px; font-size: 20px; line-height: 1.4; }
+.evp-inner { position: sticky; top: -16px; z-index: 2; margin: -16px 0 0; padding: 16px 0 0; background: var(--surface); }
 /* The panel spans exactly from the top of the first step to the bottom of the last */
-.dt-grid > .vt > .vt-row:last-child { padding-bottom: 0; }
-.dt-grid > .ev-panel { margin-bottom: -4px; }
+.dt-col > .vt > .vt-row:last-child { padding-bottom: 0; }
 .evp-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 13px; background: var(--surface); font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
 .evp-ic { width: 56px; height: 56px; margin-top: 16px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface); color: var(--ink-3); }
 .evp-ic svg { width: 24px; height: 24px; }
@@ -1156,7 +1155,7 @@ body.resizing .rail, body.resizing .track { transition: none; }
 .evp-req { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); font: inherit; font-size: 14px; color: var(--ink); text-align: left; cursor: pointer; }
 .evp-req:hover { border-color: #BDB9AF; }
 .ev-panel .dp-nav { flex-wrap: wrap; margin-top: 0; }
-.ev-panel .evp-h { margin: 0 0 10px; }
+.ev-panel .evp-h { margin: 0 0 14px; }
 .ev-panel .dp-tabs { margin: 0; }
 /* Document tabs styled like the sidecard's own tabs: plain text, the open one blue and underlined */
 .ev-panel .dp-tabs { gap: 2px; margin: 0; border-bottom: 1px solid var(--border-strong); }
@@ -1166,7 +1165,7 @@ body.resizing .rail, body.resizing .track { transition: none; }
 .ev-panel .dp-tabs button[aria-selected="true"] { color: var(--primary); background: transparent; }
 .ev-panel .dp-tabs button[aria-selected="true"]::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 3px; border-radius: 2px; background: var(--primary); }
 .ev-panel .dp-tabs button:first-child[aria-selected="true"]::after { left: 0; }
-.ev-panel .dp-pager { justify-content: center; margin-top: 14px; }
+.ev-panel .dp-pager { justify-content: center; margin-top: 32px; }
 /* Pager arrows without outlines; grey on hover */
 .ev-panel .dp-pager .icon-btn { border-color: transparent; background: transparent; border-radius: 8px; }
 .ev-panel .dp-pager .icon-btn:not(:disabled):hover { background: var(--side); }
@@ -1194,6 +1193,9 @@ body.resizing .rail, body.resizing .track { transition: none; }
 .ev-panel .dp-doc .src-kind { display: none; }
 .dp-doc .src-table { width: 100%; min-width: 0; table-layout: fixed; }
 .dp-doc .src-table th { letter-spacing: 0.03em; }
+.ev-panel .src-title { font-size: 20px; letter-spacing: -0.01em; line-height: 1.3; }
+.ev-panel .src-trend .trend .ax { font-family: inherit; font-size: 11px; }
+.ev-panel .dp-count { font-size: 24px; font-weight: 500; color: var(--ink); }
 .sc-docs .s-aside { font-size: 13.5px; }
 
 /* Outputs */
@@ -1206,7 +1208,7 @@ body.resizing .rail, body.resizing .track { transition: none; }
 .out-add svg { width: 14px; height: 14px; }
 /* Subtabs in the sidecard's cards share the sidecard tabs' style: plain text on a baseline, the open one blue and underlined */
 .sidecard .card .ctabs { gap: 2px; margin: 10px 18px 0; padding: 0; overflow: visible; border-bottom: 1px solid var(--border-strong); }
-.sidecard .card .ctabs button { position: relative; min-height: 40px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.sidecard .card .ctabs button { position: relative; min-height: 48px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 20px; font-weight: 500; white-space: nowrap; }
 .sidecard .card .ctabs button:first-child { padding-left: 0; }
 .sidecard .card .ctabs button:hover { color: var(--ink); }
 .sidecard .card .ctabs button[aria-selected="true"] { color: var(--primary); background: transparent; }
@@ -2110,6 +2112,8 @@ const NODE_ICON = {
 };
 const nodeIcon = (id) => NODE_ICON[id] || NODE_ICON.end;
 const SHORT = { g1: 'Isolated?', g2: 'Persistent?', g3: 'Recent enough?', g4: 'Seen by Allergy & Immunology?' };
+// The questions as the decision tree asks them
+const TREE_Q = { g1: 'Is it Isolated?', g2: 'Is it Persistent?', g3: 'Labs done within the last 12 weeks?', g4: 'Seen by Allergy & Immunology?' };
 const LANE = { root: 'Referral', g1: 'Step 1 · Isolated', g2: 'Step 2 · Persistent', g3: 'Step 3 · Recent', g4: 'Step 4 · Allergy & Immunology', accept: 'Outcome' };
 const RULE = {
   g1: 'The newest CBC has a low ALC (below 1.0 K/µL) while WBC, Hgb, Plt and ANC are all inside their reference ranges.',
@@ -2240,7 +2244,7 @@ function algoCard() {
 /* ---------- Evidence: lab trends, present/absent results, and the referral's own data ---------- */
 
 // A lab over time against its reference range. Small in tables, large in the tree sidebar.
-function trendSvg(sets, k, big) {
+function trendSvg(sets, k, big, plain) {
   const [lo, hi, label, unit] = CBC_RANGE[k];
   const vals = sets.map((x) => x[k]);
   const W = big ? 340 : 92; const H = big ? 150 : 28;
@@ -2272,7 +2276,7 @@ function trendSvg(sets, k, big) {
       ${pts.map((q, i) => (!show.has(i) ? '' : `<text x="${q[0]}" y="${H - 8}" text-anchor="${anchor(i)}" class="ax">${isoLabel(q[2].date)}</text>`)).join('')}` : ''}
     <polyline points="${pts.map((q) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linejoin="round"/>
     ${pts.map((q, i) => `<circle cx="${q[0]}" cy="${q[1]}" r="${r}" fill="${flag(q[2][k]) ? 'var(--amber-dot)' : 'var(--primary)'}" stroke="var(--surface)" stroke-width="2"/>
-      ${big && show.has(i) ? `<text x="${q[0]}" y="${labelY(i)}" text-anchor="${anchor(i)}" class="val">${q[2][k]}${flag(q[2][k]) ? ' · ' + flag(q[2][k]) : ''}</text>` : ''}
+      ${big && !plain && show.has(i) ? `<text x="${q[0]}" y="${labelY(i)}" text-anchor="${anchor(i)}" class="val">${q[2][k]}${flag(q[2][k]) ? ' · ' + flag(q[2][k]) : ''}</text>` : ''}
       <circle cx="${q[0]}" cy="${q[1]}" r="${big ? 12 : 8}" fill="transparent" data-tip="${isoLabel(q[2].date, true)}: ${label} ${q[2][k]} ${unit}${flag(q[2][k]) ? ' (' + flag(q[2][k]) + ')' : ''}"/>`).join('')}
   </svg>`;
 }
@@ -3116,7 +3120,7 @@ const GRAPH = [
   { id: 'g2', parent: 'g1', kind: 'step', step: 1 },
   { id: 'g3', parent: 'g2', kind: 'step', step: 2 },
   { id: 'g4', parent: 'g3', kind: 'step', step: 3 },
-  { id: 'accept', parent: 'g4', kind: 'end', end: 'cold', kicker: 'If all pass', title: 'Accept · face-to-face',
+  { id: 'accept', parent: 'g4', kind: 'end', end: 'cold', kicker: 'If all pass', title: 'Accept face-to-face',
     reason: 'Where this tree ends when every step passes: send to scheduling for a new-patient hematology visit.',
     source: 'Tree · outcome, accept' },
   { id: 'b1', parent: 'g1', branch: true, kind: 'end', end: 'cold', kicker: 'If no', title: 'Leave for the cytopenia path',
@@ -3125,10 +3129,10 @@ const GRAPH = [
   { id: 'b2', parent: 'g2', branch: true, kind: 'end', end: 'stop', kicker: 'If no', title: 'Awaiting · hold for the repeat CBC',
     reason: 'Reached when persistence is not confirmed: hold for a repeat CBC and re-triage on receipt, no new referral order needed. The window closes Jan 12, 2027.',
     source: 'Tree · outcome, awaiting' },
-  { id: 'b3', parent: 'g3', branch: true, kind: 'end', end: 'cold', kicker: 'If no', title: 'Awaiting · newest draw too old',
+  { id: 'b3', parent: 'g3', branch: true, kind: 'end', end: 'cold', kicker: 'If no', title: 'Awaiting: newest draw too old',
     reason: 'Reached when the newest result is over 30 days old: request a new CBC and hold until it is drawn.',
     source: 'Tree · outcome, awaiting' },
-  { id: 'b4', parent: 'g4', branch: true, kind: 'end', end: 'cold', kicker: 'If no', title: 'Decline · Allergy and Immunology first',
+  { id: 'b4', parent: 'g4', branch: true, kind: 'end', end: 'cold', kicker: 'If no', title: 'Decline: Allergy and Immunology first',
     reason: 'Reached when the patient has not been seen by Allergy and Immunology: decline and recommend that evaluation first.',
     source: 'Tree · outcome, decline' }
 ];
@@ -3148,9 +3152,8 @@ function sourcesFor(id, ev) {
     root: [{ kind: 'Referral', title: `${byMrn(S.current).ref} · received ${byMrn(S.current).received}, 2026`, kv: RECORD.map((f) => [f.k, f.v]) }],
     g1: [{ kind: 'Labs', title: 'CBC with differential · collected ' + isoLabel(l.date, true), from: l.src, cols: LAB_COLS, rows: ['wbc', 'alc', 'hgb', 'plt', 'anc'].map(lab) }],
     g2: [
-      { kind: 'Labs', title: 'Lymphocyte count over time', from: 'Every CBC on file', chart: 'alc', cols: ['Collected', 'ALC', 'Reference', 'Flag'],
-        rows: ev.sets.slice().reverse().map((x) => [isoLabel(x.date, true), x.alc + ' K/µL', '1.0–4.8', flag('alc', x.alc)]),
-        foot: 'The branch needs two low results at least two weeks apart, both within 12 weeks.' },
+      { kind: 'Labs', title: 'Every CBC on file', chart: 'alc', cols: ['Collected', 'ALC', 'Reference', 'Flag'],
+        rows: ev.sets.slice().reverse().map((x) => [isoLabel(x.date, true), x.alc + ' K/µL', '1.0–4.8', flag('alc', x.alc)]) },
       { kind: 'Orders', title: 'Orders against this referral',
         lines: repeat ? [`${repeat.item} — asked of ${C().practiceShort} on ${repeat.asked}, 2026`, cbcDone() ? 'Ticked as received on the awaiting list.' : 'No order has come back for it. This does not confirm that none was placed.'] : ['None on file.'] },
       ...(C().g2Note ? [{ kind: 'Clinical note', title: C().g2Note.title, quote: C().g2Note.text }] : [])
@@ -3175,9 +3178,9 @@ function sourcesFor(id, ev) {
 const chainOf = (id) => { const out = []; for (let c = id; c; c = NODE[c].parent) out.push(c); return out; };
 const OUTCOME = {
   b2: 'Awaiting — hold for the repeat CBC',
-  accept: 'Accept · face-to-face',
-  b4: 'Decline · Allergy and Immunology first',
-  b3: 'Awaiting · newest draw too old',
+  accept: 'Accept face-to-face',
+  b4: 'Decline: Allergy and Immunology first',
+  b3: 'Awaiting: newest draw too old',
   b1: 'Leave for the cytopenia path'
 };
 
@@ -3572,7 +3575,7 @@ function sideDecision(p) {
       <h2 class="sc-h2">AI recommendation</h2>
       <div class="rec-t">${OUTCOME[ev.end]}</div>
       ${ev.end !== ai.end ? `<div class="rec-v"><span class="rec-was">The AI recommended <s>${OUTCOME[ai.end]}</s> in V1.</span></div>` : ''}
-      <h4 class="exp-h">AI suggestion explanation</h4>
+      <h4 class="exp-h">AI explanation</h4>
       <ol class="exec-lines exp-lines">${summaryItems(ev).map(({ t: l, to }) => {
         // Each line jumps to the step of the decision tree it explains.
         const name = NODE[to].kind === 'step' ? `step ${NODE[to].step + 1}` : 'the outcome';
@@ -3582,11 +3585,16 @@ function sideDecision(p) {
       ${restoreRow()}
       ${nextStepPanel('card')}
     </section>`, outputs) + `<section class="sc-sec dt-card" id="dt-tree">
-      <div class="dt-head">
-        <div class="sc-sec-h"><h2 class="sc-h2 grow">Decision tree</h2>${viewed !== latest ? `<span class="pill xs t-awaiting">Showing V${viewed.n}</span>` : ''}</div>
-        <p class="sc-hint">Pick a step to see the evidence behind it.</p>
+      <div class="dt-grid">
+        <div class="dt-col">
+          <div class="dt-head">
+            <div class="sc-sec-h"><h2 class="sc-h2 grow">Decision tree</h2>${viewed !== latest ? `<span class="pill xs t-awaiting">Showing V${viewed.n}</span>` : ''}</div>
+            <p class="sc-hint">Pick a step to see the evidence behind it.</p>
+          </div>
+          ${vtree(evaluate(viewed))}
+        </div>
+        ${evidencePanel(treeSel(evaluate(viewed)))}
       </div>
-      <div class="dt-grid">${vtree(evaluate(viewed))}${evidencePanel(treeSel(evaluate(viewed)))}</div>
     </section>`;
 }
 
@@ -3597,15 +3605,15 @@ function vtree(ev) {
   const BR = { g1: 'b1', g2: 'b2', g3: 'b3', g4: 'b4' };
   const node = (id, title, sub, cls, mark) => `<button type="button" class="vt-node ${cls} ${sel === id ? 'sel' : ''}" data-act="docOpen" data-v="${id}" aria-pressed="${sel === id}">
       <span class="sn-ic">${nodeIcon(NODE[id].kind === 'step' ? id : (id === 'root' ? 'root' : 'end'))}</span>
-      <span class="sn-txt"><span class="sn-t">${title}</span><span class="sn-s">${sub}</span></span>${mark || ''}</button>`;
-  const rows = [`<li class="vt-row on">${node('root', 'Referral received', `${byMrn(S.current).ref} · ${byMrn(S.current).received}`, 'on', '')}</li>`];
+      <span class="sn-txt"><span class="sn-t">${title}</span>${sub ? `<span class="sn-s">${sub}</span>` : ''}</span>${mark || ''}</button>`;
+  const rows = [`<li class="vt-row on">${node('root', 'Referral received', byMrn(S.current).ref, 'on', '')}</li>`];
   ['g1', 'g2', 'g3', 'g4'].forEach((g, i) => {
     const st = ev.steps[g];
     const on = path.has(g);
     const b = BR[g];
     const bOn = b && path.has(b);
     rows.push(`<li class="vt-row ${on ? 'on' : 'off'}">
-      ${node(g, `Step ${i + 1} · ${SHORT[g]}`, on ? stepSub(st) : 'Not reached · ' + stepSub(st), `${on ? 'on ' + st.status : 'off'}`, '')}
+      ${node(g, TREE_Q[g], on && st.status !== 'met' ? stepSub(st) : '', `${on ? 'on ' + st.status : 'off'}`, '')}
       ${b ? `<div class="vt-branch ${bOn ? 'end' : ''}"><span class="vt-if">If not met</span>${node(b, OUTCOME[b], bOn ? 'The path ends here' : 'Not reached', bOn ? 'on end' : 'off', '')}</div>` : ''}
     </li>`);
   });
@@ -3632,10 +3640,10 @@ function docsFor(id, ev) {
     lines: it.lines ? it.lines.map((l) => hl(l, terms)) : it.lines,
     kv: it.kv ? it.kv.map(([k, v]) => [k, hl(v, terms)]) : it.kv,
     // Lab names open that lab's trend graph.
-    cols: it.cols ? it.cols.map((c) => labLinks(c)) : it.cols,
+    cols: it.cols && !it.chart ? it.cols.map((c) => labLinks(c)) : it.cols,
     rows: it.rows && it.cols && it.cols[0] === 'Test' ? it.rows.map((r) => [labLinks(r[0])].concat(r.slice(1))) : it.rows,
     // A lab followed over time shows its trend chart, the same one the lab table opens.
-    chartHtml: it.chart ? `<div class="trend-box src-trend">${trendSvg(ev.sets, it.chart, true)}</div>` : ''
+    chartHtml: it.chart ? `<div class="trend-box src-trend">${trendSvg(ev.sets, it.chart, true, true)}</div>` : ''
   }));
   (PROVIDER_NOTES[id] || []).forEach((n) => items.push({ kind: 'Provider note', title: `${n.who} · ${n.date}`, from: `${n.role} · ${n.src}`, quote: hl(esc(n.text), terms) }));
   return items;
@@ -3655,7 +3663,7 @@ function evidencePanel(id) {
   const i = Math.min(S.docIdx, Math.max(0, docs.length - 1));
   const name = n.kind === 'step' ? `Step ${n.step + 1} · ${SHORT[id]}` : n.kind === 'root' ? 'Referral received' : OUTCOME[id];
   return `<aside class="ev-panel sc-docs" aria-label="Documents for ${esc(name)}"><div class="evp-inner">
-    <h4 class="exp-h evp-h">Supporting documents</h4>
+    <h2 class="sc-h2 evp-h">Supporting documents</h2>
     ${docs.length ? `<div class="dp-tabs" role="tablist" aria-label="Documents for ${esc(name)}">${docs.map((d, j) => `<button type="button" role="tab" aria-selected="${j === i}" data-act="docNav" data-v="${j}">${d.kind}</button>`).join('')}</div>
       <div class="dp-doc">${sourceHtml([docs[i]])}</div>
       ${docs.length > 1 ? `<div class="dp-nav dp-pager">
@@ -3795,7 +3803,7 @@ function outputsCard(p) {
   }
   return `<section class="card out-card outputs-card">
       <div class="card-h"><h2 class="sc-h2 grow">Outputs</h2></div>
-      <div class="ctabs" role="tablist" aria-label="Outputs">${t('note', 'Triage note')}${t('reqs', `Info requests · ${o.reqs.length}`)}${t('sched', 'Scheduling note')}</div>
+      <div class="ctabs" role="tablist" aria-label="Outputs">${t('note', 'Triage note')}${t('reqs', `Info requests (${o.reqs.length})`)}${t('sched', 'Scheduling note')}</div>
       <div class="cbody" role="tabpanel">${body}</div>
     </section>`;
 }
