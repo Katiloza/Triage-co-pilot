@@ -3780,7 +3780,7 @@ function notesCard(p) {
         </li>`;
       }).join('')}</ul>` : `<div class="aw-none" style="padding: 4px 0">No notes on ${esc(p.name)} yet.</div>`;
   return `<section class="card out-card notes-card">
-      <div class="card-h"><h2 class="sc-h2 grow">Triage Notes</h2>${sub === 'new' ? '' : '<button type="button" class="btn secondary nc-new" data-act="noteSub" data-v="new">New note</button>'}</div>
+      <div class="card-h"><h2 class="sc-h2 grow">Triage Notes</h2>${sub === 'new' ? '' : `<button type="button" class="btn secondary nc-new" data-act="noteSub" data-v="new">${ICON.plus.replace('#8C8980', 'currentColor')}New note</button>`}</div>
       <div class="cbody">${body}</div>
     </section>`;
 }
