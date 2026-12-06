@@ -890,5 +890,52 @@ window.HT_DATA = (function () {
       ]
     }
   ];
-  return { TODAY: TODAY, TODAY_ISO: TODAY_ISO, STAGES: STAGES, STATUSES: STATUSES, DECISIONS: DECISIONS, ALGOS: ALGOS, COLS: COLS, PATIENTS: PATIENTS };
+  /* Structured lab results per patient (mock; values match each referral's lab lines).
+   * Numeric rows: name, unit, reference range lo–hi, values by date (MM/DD, 2026).
+   * rule: the decision-tree threshold for that lab, drawn on the trend.
+   * Text rows: a qualitative result on one date; flag marks it abnormal. */
+  var PLT = { name: 'Platelets', unit: '×10⁹/L', lo: 150, hi: 450 };
+  function lab(base, vals, extra) { return Object.assign({}, base, { vals: vals }, extra || {}); }
+  var LABS = {
+    ramirez: [
+      lab(PLT, { '06/02': 142, '09/14': 88, '11/04': 41, '11/25': 38 }, { rule: { v: 50, label: 'PLT < 50' } }),
+      { name: 'Hemoglobin', unit: 'g/dL', lo: 12, hi: 15.5, vals: { '11/25': 12.8 } },
+      { name: 'Neutrophils, abs', unit: '×10⁹/L', lo: 1.5, hi: 7, vals: { '11/25': 3.1 } },
+      { name: 'Peripheral smear', date: '11/18', text: 'No platelet clumping' }
+    ],
+    ahmed: [
+      lab(PLT, { '11/30': 24 }, { rule: { v: 30, label: 'ITP urgent if PLT < 30' } }),
+      { name: 'Hemoglobin', unit: 'g/dL', lo: 12, hi: 15.5, vals: { '11/30': 13.4 } },
+      { name: 'WBC', unit: '×10⁹/L', lo: 3.4, hi: 9.6, vals: { '11/30': 6.2 } },
+      { name: 'Peripheral smear', date: '11/30', text: 'No clumping, large platelets' }
+    ],
+    larsen: [lab(PLT, { '05/12': 101, '11/20': 92 }, { rule: { v: 50, label: 'PLT < 50' } })],
+    nguyen: [
+      { name: 'WBC', unit: '×10⁹/L', lo: 3.4, hi: 9.6, vals: { '11/28': 11.4 } },
+      { name: 'Lymphocytes, abs', unit: '×10⁹/L', lo: 1, hi: 3.1, vals: { '11/28': 6.2 } },
+      { name: 'Neutrophils, abs', unit: '×10⁹/L', lo: 1.5, hi: 7, vals: { '11/28': 4.3 } },
+      { name: 'Hemoglobin', unit: 'g/dL', lo: 13.5, hi: 17.5, vals: { '11/28': 14.1 } },
+      lab(PLT, { '11/28': 214 })
+    ],
+    brennan: [
+      { name: 'WBC', unit: '×10⁹/L', lo: 3.4, hi: 9.6, vals: { '11/24': 14.2 } },
+      { name: 'Neutrophils, abs', unit: '×10⁹/L', lo: 1.5, hi: 7, vals: { '11/24': 11.0 } }
+    ],
+    okafor: [
+      { name: 'WBC', unit: '×10⁹/L', lo: 3.4, hi: 9.6, vals: { '11/22': 12.8 } },
+      { name: 'Basophils, abs', unit: '×10⁹/L', lo: 0, hi: 0.2, vals: { '11/22': 0.4 } }
+    ],
+    haddad: [{ name: 'WBC', unit: '×10⁹/L', lo: 3.4, hi: 9.6, vals: { '11/18': 11.9 } }],
+    castillo: [
+      { name: 'CBC', date: '11/24', text: 'Within range' },
+      { name: 'Creatinine', unit: 'mg/dL', lo: 0.59, hi: 1.04, vals: { '11/24': 0.8 } }
+    ],
+    whitfield: [{ name: 'CBC', date: '11/26', text: 'Within range' }],
+    torres: [
+      { name: 'Lupus anticoagulant', date: '10/02', text: 'Positive', flag: true },
+      { name: 'CBC', date: '11/20', text: 'Within range' }
+    ],
+    abbott: [lab(PLT, { '11/30': 96 })]
+  };
+  return { TODAY: TODAY, TODAY_ISO: TODAY_ISO, STAGES: STAGES, STATUSES: STATUSES, DECISIONS: DECISIONS, ALGOS: ALGOS, COLS: COLS, PATIENTS: PATIENTS, LABS: LABS };
 })();
