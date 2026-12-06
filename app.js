@@ -496,7 +496,7 @@
      and date labels never collide; a value label sits below its point only where the point dips
      below its neighbours; the decision rule is explained in the key, not on the plot. */
   function labChart(l, width) {
-    var s = labSeries(l), n = s.length, W = width || 560, H = 200, L = 48, R = W - 12, T = 12, B = H - 30;
+    var s = labSeries(l), n = s.length, W = width || 480, H = 200, L = 48, R = W - 12, T = 12, B = H - 30;
     var GAP = n > 1 ? Math.min(56, (R - L - 56) / (n - 1)) : 56;
     var y = labScale(l, s, T + 22, B - 22), tx = xScale(s, L + 28, R - 28);
     var xs = s.map(function (p) { return tx(p.d); });
