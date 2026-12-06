@@ -121,9 +121,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); widt
 .link:hover { color: var(--primary-hover); }
 
 /* small pill links: "used in the tree", "drafted from" */
-.chip-link { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface); color: var(--primary); font-size: var(--fs-meta); font-weight: 600; }
-.chip-link:hover { background: var(--tertiary-hover); }
-.chip-link--strong { background: var(--tertiary-hover); border-color: var(--primary); }
 
 /* filters: secondary buttons with a pressed (active) state */
 .filter { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-sm); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--r-sm); background: var(--secondary); color: var(--text); font-size: var(--fs-small); font-weight: 600; }
@@ -282,7 +279,6 @@ button.node:hover { border-color: var(--border-control); }
 .editor__section p { font-size: var(--fs-body); line-height: 22px; white-space: pre-line; }
 .editor__plain { margin: 0; white-space: pre-wrap; font: inherit; font-size: var(--fs-body); line-height: 22px; }
 .editor__edit { min-height: 380px; width: 100%; font-size: var(--fs-body); line-height: 22px; padding: var(--s3); border: 1px solid var(--border-control); border-radius: var(--r-sm); resize: vertical; }
-.editor__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4); border-top: 1px solid var(--border); }
 
 /* ================= export dialog & toast ================= */
 .overlay { position: fixed; inset: 0; z-index: 50; background: rgba(41, 41, 58, .45); display: flex; justify-content: center; align-items: flex-start; padding: 96px var(--s4); overflow-y: auto; }
