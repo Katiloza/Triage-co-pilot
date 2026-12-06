@@ -5,11 +5,11 @@ Plain HTML/CSS/JS with no build step and no dependencies. Open `index.html` in a
 Live at https://katiloza.github.io/Triage-co-pilot/ (GitHub Pages, from `main`). The earlier single-file version is in the git history, up to commit 41bd77a.
 
 ## Screens
-- **New consults**: list of referrals, urgent first. Filter by triage stage (one dropdown, with counts), received date (today, last 7 or 30 days, or a specific day picked from a calendar) and urgency; "Agree with AI"; set the triage status; select rows and export to CSV (same columns as the Excel Active tab). Established patients are listed separately and go straight to scheduling.
-- **Patient**, with four tabs:
-  - **Referral details**: referral fields, the clinical question, the pathway picked from the referral and pre-checks.
+- **New consults**: list of referrals, urgent first. Filter by triage stage (one dropdown, with counts), received date (today, last 7 or 30 days, or a specific day picked from a calendar) and urgency; choose which table columns to show (Patient is always shown; name and MRN are separate columns); set the triage status; select rows and export to CSV (export actions appear once rows are selected; same columns as the Excel Active tab). Established patients are listed separately and go straight to scheduling.
+- **Patient**: back and forward chevrons in the header step through the referrals in the current list. A left card with the name, MRN and triage status. Below that, "Referral info" (referral basics, indication and the highlighted referral passage) can be collapsed; it's open by default. Then four tabs:
+  - **Referral details**: referral fields with the diagnosis, the pathway picked from the referral and pre-checks.
   - **AI decision**: the suggestion, then the decision tree (referral → pathway → branches, in priority order). Click any node to see its evidence and highlighted note passages.
-  - **Supporting documents**: each document shows where the tree used it, followed by the relevant labs and a trend chart.
+  - **Supporting documents**: one card, filtered by All, Labs, Referral notes and Provider notes. A labs table (component, reference range, sparkline and one column per result date, with low/high values flagged) where selecting a row expands its trend chart and a one-line summary. Below it, documents as collapsed rows; selecting one expands it to show the note, with the passage the AI used highlighted.
   - **Communications**: pick a draft (triage note, info request 1 to the referring office, info request 2 to the patient or scheduling) and address it to a routed provider. Review, edit, then **Copy for Epic** (keeps formatting). The "Built from the decision" tooltip shows what the draft is based on.
 
 Links can be deep: `index.html#/patient/ramirez/outputs`. `triage-copilot.html` redirects here for old links.
@@ -34,5 +34,5 @@ Styled from the Figma guide (Triage co-pilot, node 92:315). All values are CSS c
 
 ## POC limits
 - Work (status, decisions, edits) lives in memory and resets on reload. Nothing is written to Epic or the tracker.
-- "Dashboard" (rail, coming soon), "Ask the copilot" and "Open in Epic" are placeholders that show a notice.
+- "Dashboard" (rail, coming soon) and "Ask the copilot" are placeholders that show a notice.
 - The date is fixed to the mock data (Thu, Dec 3, 2026).
