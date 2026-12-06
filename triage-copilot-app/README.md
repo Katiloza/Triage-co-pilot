@@ -1,0 +1,37 @@
+# Hematology Triage Copilot — POC app
+
+Implementation of the **Triage copilot final** design, restyled to the Figma design system guide.
+Plain HTML/CSS/JS with no build step and no dependencies. Open `index.html` in a browser.
+
+## Screens
+- **New consults**: list of referrals, urgent first. Filter by triage stage (one dropdown, with counts), received date (today, last 7 or 30 days, or a specific day picked from a calendar) and urgency; "Agree with AI"; set the triage status; select rows and export to CSV (same columns as the Excel Active tab). Established patients are listed separately and go straight to scheduling.
+- **Patient**, with four tabs:
+  - **Referral details**: referral fields, the clinical question, the pathway picked from the referral, pre-checks, relevant labs and a trend chart.
+  - **AI decision**: the suggestion, then the decision tree (referral → pathway → branches, in priority order). Click any node to see its evidence and highlighted note passages.
+  - **Supporting documents**: each document shows where the tree used it.
+  - **Communications**: pick a draft (triage note, info request 1 to the referring office, info request 2 to the patient or scheduling) and address it to a routed provider. Review, edit, then **Copy for Epic** (keeps formatting). The "Built from the decision" tooltip shows what the draft is based on.
+
+Links can be deep: `index.html#/patient/ramirez/outputs`.
+
+## Files
+| File | What it holds |
+|---|---|
+| `data.js` | Mock referrals and documents (in production: the backend, read-only from Epic) |
+| `rules.js` | Pathway choice, decision trees from the PDF, chart facts, branch evaluation, provider routing |
+| `drafts.js` | Triage note and info-request drafting, plain-text/HTML copy formats, CSV |
+| `app.js` | State, view rendering, events, URL routing |
+| `styles.css` | Styling from the Figma design system guide (tokens in `:root`) |
+
+## Design system
+Styled from the Figma guide (Triage co-pilot, node 92:315). All values are CSS custom properties at the top of `styles.css`.
+- **Shell**: dark navy rail (#303260), light workspace (#F4F6F8), white cards with a #E1E3E8 hairline border.
+- **Color**: primary #4C22BF for actions, links and the selected state. Text #29293A, muted text #626779. Inputs use a #858A99 border, which meets the 3:1 contrast needed for controls.
+- **States** (text on tint): success #176B52, warning #745300, error #B42345, info #15566B. Urgent uses the error palette, AI suggestions use info (✦), missing prerequisites use warning.
+- **Buttons**: primary, secondary, tertiary and danger, at 32 px (compact) or 36 px (standard). Disabled is #F0F1F4 with #737786 text.
+- **Type**: 20 / 16 / 14 / 12 px, plus 11 px uppercase labels. Spacing is on a 4 px grid.
+- **Focus**: a 2 px #4C22BF ring with a 2 px offset (#D8C9FF on the rail).
+
+## POC limits
+- Work (status, decisions, edits) lives in memory and resets on reload. Nothing is written to Epic or the tracker.
+- "Dashboard" (rail, coming soon), "Ask the copilot" and "Open in Epic" are placeholders that show a notice.
+- The date is fixed to the mock data (Thu, Dec 3, 2026).
