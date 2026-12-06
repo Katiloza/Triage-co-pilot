@@ -2,6 +2,7 @@
 
 Implementation of the **Triage copilot final** design, restyled to the Figma design system guide.
 Plain HTML/CSS/JS with no build step and no dependencies. Open `index.html` in a browser.
+Live at https://katiloza.github.io/Triage-co-pilot/ (GitHub Pages, from `main`). The earlier single-file version is in the git history, up to commit 41bd77a.
 
 ## Screens
 - **New consults**: list of referrals, urgent first. Filter by triage stage (one dropdown, with counts), received date (today, last 7 or 30 days, or a specific day picked from a calendar) and urgency; "Agree with AI"; set the triage status; select rows and export to CSV (same columns as the Excel Active tab). Established patients are listed separately and go straight to scheduling.
@@ -11,7 +12,7 @@ Plain HTML/CSS/JS with no build step and no dependencies. Open `index.html` in a
   - **Supporting documents**: each document shows where the tree used it.
   - **Communications**: pick a draft (triage note, info request 1 to the referring office, info request 2 to the patient or scheduling) and address it to a routed provider. Review, edit, then **Copy for Epic** (keeps formatting). The "Built from the decision" tooltip shows what the draft is based on.
 
-Links can be deep: `index.html#/patient/ramirez/outputs`.
+Links can be deep: `index.html#/patient/ramirez/outputs`. `triage-copilot.html` redirects here for old links.
 
 ## Files
 | File | What it holds |
