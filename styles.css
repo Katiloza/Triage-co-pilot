@@ -335,3 +335,5 @@ button.node:hover { border-color: var(--border-control); }
 .rail__item--soon:hover { opacity: 1; }
 .rail__soon { position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--focus-on-dark); box-shadow: 0 0 0 2px var(--rail); }
 .rail { z-index: 20; }
+/* Value labels sit above the dashed threshold line instead of being crossed by it */
+.trend__col .t-meta { position: relative; z-index: 1; background: var(--surface); padding: 0 var(--s1); }

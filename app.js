@@ -404,6 +404,11 @@
   }
 
   /* ---------- Referral details tab ---------- */
+  /* Relevant labs: lab lines from the referral plus the trend the tree used */
+  function labsCard(p, tl) {
+    return '<section class="card p-4 stack g-3" aria-labelledby="dc-labs"><h2 id="dc-labs" class="t-heading">Relevant labs</h2><div class="stack">' + each(p.labs, function (l) { return '<span class="lab-line">' + e(l) + '</span>'; }) + '</div>' +
+      trendFig(tl.trendBranch && tl.trendBranch.trend) + '</section>';
+  }
   function referralTab(p, tl) {
     var byId = docsById(p), doc = byId[tl.refDocId] || p.docs[0];
     var fields = [['Referring provider', p.refMd], ['Specialty', p.spec], ['Facility', p.facility], ['Source', p.src + ' referral'], ['Consult type requested', p.type], ['Referral order', p.order]];
@@ -415,10 +420,7 @@
       '<div class="dl-fields"><div class="field"><span class="t-label">Indication</span><span class="t-sub">' + e(p.ind) + '</span></div><div class="field"><span class="t-label">Diagnosis</span><span class="t-body">' + e(p.dx) + '</span></div></div>' +
       '<div class="node node--path row g-3 between" style="align-self:stretch;flex-direction:row"><span class="stack g-1" style="flex:1 1 280px"><span class="t-label">Pathway chosen from this referral</span><span class="t-sub">' + e(tl.pathName + ' · ' + tl.srcLabel) + '</span><span class="node__detail">Matched on “' + e(tl.pathHit) + '”</span></span>' +
       '<button type="button" class="btn btn--tertiary btn--sm" ' + act('goNode', 'path') + '>See in decision tree</button></div>' +
-      '<div class="row g-2" role="group" aria-label="Pre-checks"><span class="t-label">Pre-checks</span>' + (tl.est ? badge('warning', 'Established patient — skip triage') : badge('success', '✓ Not an established patient')) + badge('success', '✓ ' + e(tl.srcText)) + '</div></section>' +
-
-      '<section class="card p-4 stack g-3" aria-labelledby="rf-labs"><h2 id="rf-labs" class="t-heading">Relevant labs</h2><div class="stack">' + each(p.labs, function (l) { return '<span class="lab-line">' + e(l) + '</span>'; }) + '</div>' +
-      trendFig(tl.trendBranch && tl.trendBranch.trend) + '</section></div>' +
+      '<div class="row g-2" role="group" aria-label="Pre-checks"><span class="t-label">Pre-checks</span>' + (tl.est ? badge('warning', 'Established patient — skip triage') : badge('success', '✓ Not an established patient')) + badge('success', '✓ ' + e(tl.srcText)) + '</div></section></div>' +
 
       '<aside class="inspector cols__side" aria-labelledby="rf-doc"><span class="t-label">Supporting document · from the referring provider</span><h3 id="rf-doc" class="t-heading">' + e(doc.title) + '</h3>' +
       '<span class="t-meta">' + e(doc.type + ' · ' + doc.date + ' · ' + doc.author) + '</span><article class="doc-text">' + hlText(doc) + '</article>' +
@@ -437,14 +439,14 @@
     var filters = [['all', 'All', all.length], ['used', 'Used by the AI', used.length], ['unused', 'Not used', all.length - used.length]];
     function useBtn(u, cls) { return '<button type="button" class="' + cls + (u.strong ? ' ' + cls + '--strong' : '') + '" ' + act('goNode', u.node) + '>'; }
 
-    return '<div class="cols"><section class="card cols__main" aria-labelledby="dc-h">' +
+    return '<div class="cols"><div class="cols__main stack g-5"><section class="card" aria-labelledby="dc-h">' +
       '<div class="card__head"><h2 id="dc-h" class="t-heading">Supporting documents</h2><span class="t-meta">Each document shows where the decision tree used it</span></div>' +
       '<div class="p-4 stack g-3"><div class="row g-2" role="group" aria-label="Filter documents">' + each(filters, function (f) { return '<button type="button" class="filter" aria-pressed="' + (state.docFilter === f[0]) + '" ' + act('docFilter', f[0]) + '>' + e(f[1]) + ' <span class="count">' + f[2] + '</span></button>'; }) + '</div>' +
       each(list, function (d) {
         return '<div class="doc-card' + (d.id === selId ? ' is-selected' : '') + '"><button type="button" class="doc-card__pick" ' + act('doc', d.id) + ' aria-pressed="' + (d.id === selId) + '">' +
           '<span class="row g-2">' + badge('neutral', e(d.type)) + '<span class="t-meta">' + e(d.date + ' · ' + d.author) + '</span></span><span class="t-sub">' + e(d.title) + '</span><span class="t-small muted">“' + e(d.hl) + '”</span></button>' +
           '<div class="row g-2"><span class="t-label">Used in the tree</span>' + each(d.uses, function (u) { return useBtn(u, 'chip-link') + e(u.label) + ' →</button>'; }) + when(!d.uses.length, '<span class="t-meta">Not used by the AI</span>') + '</div></div>';
-      }) + when(!list.length, '<p class="t-small muted">No documents in this filter.</p>') + '</div></section>' +
+      }) + when(!list.length, '<p class="t-small muted">No documents in this filter.</p>') + '</div></section>' + labsCard(p, tl) + '</div>' +
 
       '<aside class="inspector cols__side" aria-labelledby="dc-v"><span class="t-label">Document · ' + e(doc.type) + '</span><h3 id="dc-v" class="t-heading">' + e(doc.title) + '</h3><span class="t-meta">' + e(doc.date + ' · ' + doc.author) + '</span>' +
       '<article class="doc-text">' + hlText(doc) + '</article>' + trendFig(trendByDoc[doc.id]) +

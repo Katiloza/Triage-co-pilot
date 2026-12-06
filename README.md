@@ -7,9 +7,9 @@ Live at https://katiloza.github.io/Triage-co-pilot/ (GitHub Pages, from `main`).
 ## Screens
 - **New consults**: list of referrals, urgent first. Filter by triage stage (one dropdown, with counts), received date (today, last 7 or 30 days, or a specific day picked from a calendar) and urgency; "Agree with AI"; set the triage status; select rows and export to CSV (same columns as the Excel Active tab). Established patients are listed separately and go straight to scheduling.
 - **Patient**, with four tabs:
-  - **Referral details**: referral fields, the clinical question, the pathway picked from the referral, pre-checks, relevant labs and a trend chart.
+  - **Referral details**: referral fields, the clinical question, the pathway picked from the referral and pre-checks.
   - **AI decision**: the suggestion, then the decision tree (referral → pathway → branches, in priority order). Click any node to see its evidence and highlighted note passages.
-  - **Supporting documents**: each document shows where the tree used it.
+  - **Supporting documents**: each document shows where the tree used it, followed by the relevant labs and a trend chart.
   - **Communications**: pick a draft (triage note, info request 1 to the referring office, info request 2 to the patient or scheduling) and address it to a routed provider. Review, edit, then **Copy for Epic** (keeps formatting). The "Built from the decision" tooltip shows what the draft is based on.
 
 Links can be deep: `index.html#/patient/ramirez/outputs`. `triage-copilot.html` redirects here for old links.
