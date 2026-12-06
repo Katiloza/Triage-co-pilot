@@ -190,7 +190,6 @@
       act: tl.est ? 'Established patient — skip triage, send to scheduling' : t ? t.act : tl.headline,
       cond: tl.est ? tl.estText : t ? 'If ' + t.cond + ' · ' + tl.pathName : tl.pathName,
       det: t ? t.det : [],
-      from: [{ label: 'Referral received', node: 'ref' }, { label: 'Pathway · ' + tl.pathName, node: 'path' }].concat(t ? [{ label: 'If ' + t.cond, node: t.id, strong: true }] : []),
       missing: p.ai.prereq.filter(function (x) { return x.st === 'Missing'; }),
       tipPinned: state.tipPinned
     };
@@ -639,8 +638,7 @@
             ? '<pre class="editor__plain">' + e(o.text) + '</pre>'
             : '<div class="editor__title"><h3 class="t-title">' + e(o.title) + '</h3></div>' +
               each(o.sections, function (x) { return '<section class="editor__section stack g-1"><h4>' + e(x.h) + '</h4><p>' + e(x.p) + '</p></section>'; })) +
-        '</div><div class="editor__foot"><span class="t-label">Drafted from</span>' +
-        each(oc.from, function (u) { return '<button type="button" class="chip-link' + (u.strong ? ' chip-link--strong' : '') + '" ' + act('goNode', u.node) + '>' + e(u.label) + ' →</button>'; }) + '</div></article>';
+        '</div></article>';
 
     return '<section class="card" aria-labelledby="ot-h">' +
       '<div class="card__head"><div class="comms-head"><h2 id="ot-h" class="t-heading">Communications</h2>' + tip + '</div><span class="t-meta">Drafted from the decision · review, edit and copy into Epic</span></div>' +
