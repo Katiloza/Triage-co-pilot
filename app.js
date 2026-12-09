@@ -260,9 +260,9 @@
 
     var dates = all.map(function (r) { return r.recv; }).sort();
     var filters = '<div class="filters" role="group" aria-label="Filter consults"><span class="t-label">Filter by</span><div class="row g-3">' +
-      '<label class="sr" for="stage-f">Triage stage</label><select id="stage-f" class="select select--sm' + (state.stage !== 'All' ? ' is-set' : '') + '" data-input="stage">' +
-      each(stages, function (g) { return '<option value="' + e(g.k) + '"' + (state.stage === g.k ? ' selected' : '') + '>' + e(g.label) + ' (' + g.n + ')</option>'; }) + '</select>' +
-      '<span class="date-f"><label class="t-label" for="recv-on">Received</label><input id="recv-on" class="input input--sm' + (state.recvOn ? ' is-set' : '') + '" type="date" data-input="recvOn" min="' + dates[0] + '" max="' + D.TODAY_ISO + '" value="' + e(state.recvOn) + '">' +
+      '<span class="filter-f"><label class="t-label" for="stage-f">Stage</label><select id="stage-f" class="select select--sm' + (state.stage !== 'All' ? ' is-set' : '') + '" data-input="stage">' +
+      each(stages, function (g) { return '<option value="' + e(g.k) + '"' + (state.stage === g.k ? ' selected' : '') + '>' + e(g.label) + ' (' + g.n + ')</option>'; }) + '</select></span>' +
+      '<span class="filter-f"><label class="t-label" for="recv-on">Received</label><input id="recv-on" class="input input--sm' + (state.recvOn ? ' is-set' : '') + '" type="date" data-input="recvOn" min="' + dates[0] + '" max="' + D.TODAY_ISO + '" value="' + e(state.recvOn) + '">' +
       when(state.recvOn, '<button type="button" class="btn btn--tertiary btn--sm" ' + act('clearRecv') + '>Clear date</button>') + '</span>' +
       colPicker() +
       '<label class="check"><input type="checkbox" id="urg-only" data-input="urgOnly"' + (state.urgOnly ? ' checked' : '') + '>Urgent only</label></div></div>';
@@ -310,14 +310,14 @@
   ];
   function colPicker() {
     var shown = TCOLS.filter(function (c) { return !state.hideCols[c.k]; }).length;
-    return '<div class="colpick">' +
-      '<button type="button" id="colpick-btn" class="select select--sm colpick__btn' + (shown < TCOLS.length ? ' is-set' : '') + '" ' + act('colMenu') + ' aria-expanded="' + state.colMenu + '" aria-controls="colpick-menu">Columns (' + shown + ' of ' + TCOLS.length + ')</button>' +
+    return '<span class="filter-f"><span class="t-label" id="colpick-lab">Columns</span><div class="colpick">' +
+      '<button type="button" id="colpick-btn" class="select select--sm colpick__btn' + (shown < TCOLS.length ? ' is-set' : '') + '" ' + act('colMenu') + ' aria-labelledby="colpick-lab colpick-btn" aria-expanded="' + state.colMenu + '" aria-controls="colpick-menu">' + shown + ' of ' + TCOLS.length + ' shown</button>' +
       when(state.colMenu, '<div id="colpick-menu" class="colpick__menu" role="group" aria-label="Table columns">' +
         each(TCOLS, function (c) {
           return '<label class="check"><input type="checkbox" id="tcol-' + c.k + '" data-input="tcol" data-arg="' + c.k + '"' + (state.hideCols[c.k] ? '' : ' checked') + (c.fixed ? ' disabled' : '') + '>' + e(c.label) + (c.fixed ? ' <span class="t-meta">(always shown)</span>' : '') + '</label>';
         }) +
         '<button type="button" class="btn btn--tertiary btn--sm" ' + act('colReset') + '>Show all columns</button></div>') +
-      '</div>';
+      '</div></span>';
   }
 
   /* ================= patient view ================= */
