@@ -253,7 +253,7 @@ button.node:hover { border-color: var(--border-control); }
 .branch--taken .branch__conn, .branch--taken .branch__line { border-top: 2px solid var(--text-muted); }
 .branch__btn { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1.3fr); align-items: center; padding: 0; border: 0; background: none; text-align: left; color: inherit; }
 .branch__if { display: flex; flex-direction: column; gap: var(--s1); padding: var(--s1) var(--s2); }
-.branch__cond { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--text-muted); }
+.branch__cond { font-size: var(--fs-heading); line-height: var(--lh-heading); color: var(--text-muted); }
 .branch--taken .branch__cond { color: var(--text); font-weight: 600; }
 .branch__arrow { display: flex; align-items: center; color: #C9CCD4; font-size: 10px; }
 .branch__line { flex: 1; border-top: 2px dashed #C9CCD4; }
