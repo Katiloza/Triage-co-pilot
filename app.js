@@ -6,7 +6,6 @@
   var D = window.HT_DATA, R = window.HT_RULES, X = window.HT_DRAFTS;
 
   /* Received-date filter: [key, label, max days before TODAY] (on = a picked date) */
-  var DATE_FILTERS = [['any', 'Any received date', null], ['today', 'Received today', 0], ['7d', 'Received in the last 7 days', 6], ['30d', 'Received in the last 30 days', 29], ['on', 'Received on a date…', null]];
   var TABS = [['referral', 'Referral details'], ['ai', 'AI decision'], ['docs', 'Supporting documents'], ['outputs', 'Communications']];
   var NOT_IN_POC = {
     dashboard: 'Dashboard view is coming soon',
@@ -17,7 +16,7 @@
   var state = {
     view: 'list', pid: D.PATIENTS[0].id, tab: 'ai',
     // list
-    q: '', stage: 'All', recvF: 'any', recvOn: D.TODAY_ISO, urgOnly: false, sel: {}, hideCols: {}, colMenu: false,
+    q: '', stage: 'All', recvOn: '', urgOnly: false, sel: {}, hideCols: {}, colMenu: false,
     // triage work (in memory only)
     status: {}, dec: {},
     // AI decision tab
@@ -78,13 +77,8 @@
     };
   }
   function allRows() { return D.PATIENTS.map(rowOf); }
-  function daysBefore(iso) { return Math.round((Date.parse(D.TODAY_ISO) - Date.parse(iso)) / 864e5); }
-  function recvMatch(iso) {
-    if (state.recvF === 'any') return true;
-    if (state.recvF === 'on') return !state.recvOn || iso === state.recvOn;
-    for (var i = 0; i < DATE_FILTERS.length; i++) if (DATE_FILTERS[i][0] === state.recvF) { var d = daysBefore(iso); return d >= 0 && d <= DATE_FILTERS[i][2]; }
-    return true;
-  }
+  // Received date: one day picked on the calendar; empty shows every date.
+  function recvMatch(iso) { return !state.recvOn || iso === state.recvOn; }
   function filteredRows(withStage) {
     var q = state.q.trim().toLowerCase();
     return allRows().filter(function (r) {
@@ -268,9 +262,8 @@
     var filters = '<div class="filters" role="group" aria-label="Filter consults"><span class="t-label">Filter by</span><div class="row g-3">' +
       '<label class="sr" for="stage-f">Triage stage</label><select id="stage-f" class="select select--sm' + (state.stage !== 'All' ? ' is-set' : '') + '" data-input="stage">' +
       each(stages, function (g) { return '<option value="' + e(g.k) + '"' + (state.stage === g.k ? ' selected' : '') + '>' + e(g.label) + ' (' + g.n + ')</option>'; }) + '</select>' +
-      '<label class="sr" for="recv-f">Received date</label><select id="recv-f" class="select select--sm' + (state.recvF !== 'any' ? ' is-set' : '') + '" data-input="recvF">' +
-      each(DATE_FILTERS, function (d) { return '<option value="' + d[0] + '"' + (state.recvF === d[0] ? ' selected' : '') + '>' + e(d[1]) + '</option>'; }) + '</select>' +
-      when(state.recvF === 'on', '<label class="sr" for="recv-on">Received on</label><input id="recv-on" class="input input--sm" type="date" data-input="recvOn" min="' + dates[0] + '" max="' + D.TODAY_ISO + '" value="' + e(state.recvOn) + '">') +
+      '<span class="date-f"><label class="t-label" for="recv-on">Received</label><input id="recv-on" class="input input--sm' + (state.recvOn ? ' is-set' : '') + '" type="date" data-input="recvOn" min="' + dates[0] + '" max="' + D.TODAY_ISO + '" value="' + e(state.recvOn) + '">' +
+      when(state.recvOn, '<button type="button" class="btn btn--tertiary btn--sm" ' + act('clearRecv') + '>Clear date</button>') + '</span>' +
       colPicker() +
       '<label class="check"><input type="checkbox" id="urg-only" data-input="urgOnly"' + (state.urgOnly ? ' checked' : '') + '>Urgent only</label></div></div>';
 
@@ -753,6 +746,7 @@
     },
     send: function (id) { var p = patient(id); setState(put('status', id, 'Sent to Scheduling')); toast(p.last + ', ' + p.first + ' → Sent to Scheduling'); },
     clearSel: function () { setState({ sel: {} }); },
+    clearRecv: function () { setState({ recvOn: '' }); },
     exportOpen: function () { setState({ exp: true, scope: 'view' }); var c = document.getElementById('exp-close'); if (c) c.focus(); },
     exportOptions: function () { setState({ exp: true, scope: 'sel' }); var c = document.getElementById('exp-close'); if (c) c.focus(); },
     quickView: function () { exportCsv(viewRows(), 'view'); },
@@ -788,7 +782,6 @@
   var INPUTS = {
     q: function (v) { setState(state.view === 'patient' ? { q: v, view: 'list' } : { q: v }); },
     stage: function (v) { setState({ stage: v }); },
-    recvF: function (v) { setState({ recvF: v }); },
     recvOn: function (v) { setState({ recvOn: v }); },
     urgOnly: function (v, el) { setState({ urgOnly: el.checked }); },
     sel: function (v, el, id) { setState(put('sel', id, el.checked)); },
