@@ -33,7 +33,8 @@
     chatOpen: false, chatW: 400, chatMsg: '', chat: CHAT_START,
     // export dialog
     exp: false, scope: 'view', cols: D.COLS.map(function () { return true; }),
-    toast: ''
+    toast: '',
+    mrnCopied: ''
   };
 
   function setState(patch) {
@@ -202,6 +203,7 @@
     send: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     mail: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="5" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 6l6.5 5 6.5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     note: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M6 3h6l3 3v11H6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 10h5M8 13h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    copy: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.5v-.5A1 1 0 0 0 9.5 2h-6A1 1 0 0 0 2.5 3v6a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
     calendar: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4.5" width="14" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 8.5h14M7 3v3M13 3v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   };
 
@@ -383,7 +385,9 @@
       '<span class="t-small muted" aria-live="polite">Referral ' + (idx >= 0 ? idx + 1 + ' of ' + rows.length : 'not in current view') + '</span>' +
       '<button type="button" class="pager__btn" ' + act('next') + ' aria-label="Next referral"' + (hasNext ? '' : ' disabled') + '><span>Next</span>' + ICON.chevR + '</button></nav>' +
       '<div class="pt-header__title"><h1 class="pt-name">' + e(r.name) + '</h1>' + refInfo(p, refDoc) +
-      '<span class="t-small muted">' + p.age + ' ' + p.sex + ' · MRN ' + e(p.mrn) + '</span>' + when(r.urgent, badge('error', 'Urgent · ' + e(p.urg))) + '</div></div>' +
+      '<span class="pt-meta"><span class="t-small muted">' + p.age + ' ' + p.sex + ' ·</span>' +
+      '<button type="button" class="mrn-copy" ' + act('copyMrn', p.mrn) + ' aria-label="Copy MRN ' + e(p.mrn) + '" title="Copy MRN">MRN ' + e(p.mrn) +
+      (state.mrnCopied === p.mrn ? ICON.check : ICON.copy) + '</button></span>' + when(r.urgent, badge('error', 'Urgent · ' + e(p.urg))) + '</div></div>' +
       '<div class="pt-header__status">' + statusMenu(p, r) + when(r.status === p.ai.rec, badge('success', ICON.check + 'Matches the AI suggestion')) + '</div>' +
       tabs + '</header>';
   }
@@ -444,9 +448,10 @@
       '<div class="sugg__head"><h2 id="rec-h" class="sugg__title">' + e(tl.headline) + '</h2>' +
       '<span class="sugg__algo">Algorithm: <strong class="strong">' + e(tl.pathName) + '</strong></span></div>' +
       '<p class="sugg__summary">' + e(p.ai.summary) + '</p>' +
-      when(changed || !applied, '<div class="sugg__top">' +
-        when(!applied, '<div class="sugg__pill"><span>✦ AI suggestion: <strong>' + e(p.ai.rec) + '</strong></span><button type="button" class="btn btn--sm sugg__apply" ' + act('applyAI') + '>Apply</button></div>') +
-        when(changed, badge('neutral', 'Changed by RN')) + '</div>') +
+      '<div class="sugg__top"><div class="sugg__pill' + (applied ? ' is-applied' : '') + '"><span>✦ AI suggestion: <strong>' + e(p.ai.rec) + '</strong></span>' +
+        when(!applied, '<button type="button" class="btn btn--sm sugg__apply" ' + act('applyAI') + '>Apply</button>') + '</div>' +
+        when(applied, '<span id="sugg-match" class="sugg__match" tabindex="-1">' + ICON.check + 'Applied · matches triage status</span>') +
+        when(changed, badge('neutral', 'Changed by RN')) + '</div>' +
       '<div class="stack g-2">' + disc('whyToggle', state.whyOpen, 'why-list', 'Why this decision', 'disc--plain') +
       when(state.whyOpen, '<ul id="why-list" class="why-list">' + each(whyItems(p, tl), function (w) {
         return '<li><button type="button" class="why-link" ' + act('why', w.node) + '>' + e(w.text) + '</button></li>';
@@ -465,16 +470,16 @@
 
     /* Evidence for the selected step stays next to the tree */
     var aside = '<aside class="inspector cols__side" id="tree-evidence" aria-labelledby="ev-h">' +
-      '<div class="stack g-1"><span class="t-small muted">Supporting evidence</span>' +
+      '<div class="stack g-1"><span class="ev-kicker">Supporting evidence</span>' +
       '<div class="row g-2 between"><h3 id="ev-h" class="ev-title">' + e(fo.title) + '</h3>' + badge(fo.badge === 'Met' ? 'success' : 'neutral', e(fo.badge)) + '</div></div>' +
-      '<p class="t-body divider"><strong>Why:</strong> ' + e(fo.why) + '</p>' +
-      when(fo.ref, '<div class="stack g-2"><span class="t-sub">Referral details</span>' + refTable(p, 'ref-table--box') + '</div>') +
-      when(fo.crit.length, '<div class="stack g-1"><span class="t-sub">Criteria from the tree</span>' + each(fo.crit, function (k) { return '<span class="t-small">' + k.mark + ' ' + e(k.t) + '</span>'; }) + '</div>') +
+      '<p class="ev-why divider"><strong>Why:</strong> ' + e(fo.why) + '</p>' +
+      when(fo.ref, '<div class="stack g-2"><h4 class="ev-section">Referral details</h4>' + refTable(p, 'ref-table--box') + '</div>') +
+      when(fo.crit.length, '<div class="stack g-2"><h4 class="ev-section">Criteria from the tree</h4><ul class="ev-crit">' + each(fo.crit, function (k) { return '<li><span class="ev-crit__mark">' + k.mark + '</span> ' + e(k.t) + '</li>'; }) + '</ul></div>') +
       evidenceTrend(p, fo.trend) +
-      when(fo.evd.length, '<span class="t-sub">' + (fo.ref ? 'Clinical question · ' : '') + 'Supporting documents · ' + fo.evd.length + '</span><div class="stack g-2">' + each(fo.evd, function (d) {
-        return '<button type="button" class="ev-doc" ' + act('openDoc', d.id) + '><span class="t-meta">' + e(d.type + ' · ' + d.title + ' · ' + d.date) + '</span><span class="ev-doc__text">' + hlText(d) + '</span></button>';
-      }) + '</div><button type="button" class="link self-start t-small" ' + act('tab', 'docs') + '>Open all in Supporting documents</button>') +
-      when(fo.noEvd, '<span class="t-small muted">Taken from structured chart data — no note passage.</span>') +
+      when(fo.evd.length, '<div class="stack g-2"><h4 class="ev-section">' + (fo.ref ? 'Clinical question · ' : '') + 'Supporting documents · ' + fo.evd.length + '</h4>' + each(fo.evd, function (d) {
+        return '<button type="button" class="ev-doc" ' + act('openDoc', d.id) + '><span class="ev-doc__meta">' + e(d.type + ' · ' + d.title + ' · ' + d.date) + '</span><span class="ev-doc__text">' + hlText(d) + '</span></button>';
+      }) + '</div><button type="button" class="link self-start ev-link" ' + act('tab', 'docs') + '>Open all in Supporting documents</button>') +
+      when(fo.noEvd, '<span class="ev-note">Taken from structured chart data — no note passage.</span>') +
       '</aside>';
 
     return card + '<div class="cols">' + tree + aside + '</div>';
@@ -590,7 +595,7 @@
     var key = t.label.split(/[ ,]/)[0].toLowerCase();
     var lab = ((D.LABS && D.LABS[p.id]) || []).filter(function (l) { return l.vals && l.name.toLowerCase().indexOf(key) === 0; })[0];
     if (!lab) return '';
-    return '<figure class="ev-trend" aria-label="' + e(lab.name + ' trend') + '"><figcaption class="t-small strong">' + e(lab.name) + ' <span class="t-meta">' + e(lab.unit) + '</span></figcaption>' +
+    return '<figure class="ev-trend" aria-label="' + e(lab.name + ' trend') + '"><figcaption class="ev-trend__cap">' + e(lab.name) + ' <span class="muted">' + e(lab.unit) + '</span></figcaption>' +
       labLegend(lab) + labChart(lab, 340) + '</figure>';
   }
 
@@ -915,7 +920,10 @@
     lookup: function () { setState({ view: 'lookup' }); var q = document.getElementById('lookup-q'); if (q) q.focus(); },
     statusMenu: function () { setState({ statusOpen: !state.statusOpen }); },
     setStatus: function (v) { setStatus(state.pid, v); var b = document.getElementById('status-btn'); if (b) b.focus(); },
-    applyAI: function () { setStatus(state.pid, patient(state.pid).ai.rec); },
+    applyAI: function () {
+      setStatus(state.pid, patient(state.pid).ai.rec);
+      var m = document.getElementById('sugg-match'); if (m) m.focus();
+    },
     whyToggle: function () { setState({ whyOpen: !state.whyOpen }); },
     why: function (node) {
       if (node !== 'decision') setState(put('tnode', state.pid, node));
@@ -988,7 +996,14 @@
         toast(ok ? 'Copied “' + o.label + '” — paste into ' + o.dest : 'Clipboard blocked by the browser');
       });
     },
-    notInPoc: function (k) { toast(NOT_IN_POC[k]); }
+    notInPoc: function (k) { toast(NOT_IN_POC[k]); },
+    copyMrn: function (mrn) {
+      copyText(mrn).then(function (ok) {
+        if (!ok) { toast('Clipboard blocked by the browser'); return; }
+        setState({ mrnCopied: mrn }); toast('MRN ' + mrn + ' copied');
+        setTimeout(function () { if (state.mrnCopied === mrn) setState({ mrnCopied: '' }); }, 2000);
+      });
+    }
   };
 
   var INPUTS = {
