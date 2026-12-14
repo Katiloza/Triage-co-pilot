@@ -443,7 +443,7 @@
     var card = '<section class="card sugg" aria-labelledby="rec-h">' +
       '<div class="sugg__head"><h2 id="rec-h" class="sugg__title">' + e(tl.headline) + '</h2>' +
       '<span class="t-small muted">Algorithm: <strong class="strong">' + e(tl.pathName) + '</strong></span></div>' +
-      '<p class="sugg__summary measure">' + e(p.ai.summary) + '</p>' +
+      '<p class="sugg__summary">' + e(p.ai.summary) + '</p>' +
       when(changed || !applied, '<div class="sugg__top">' +
         when(!applied, '<div class="sugg__pill"><span>✦ AI suggestion: <strong>' + e(p.ai.rec) + '</strong></span><button type="button" class="btn btn--sm sugg__apply" ' + act('applyAI') + '>Apply</button></div>') +
         when(changed, badge('neutral', 'Changed by RN')) + '</div>') +
