@@ -6,7 +6,9 @@
   var D = window.HT_DATA, R = window.HT_RULES, X = window.HT_DRAFTS;
 
   /* Received-date filter: [key, label, max days before TODAY] (on = a picked date) */
-  var TABS = [['referral', 'Referral details'], ['ai', 'AI decision'], ['docs', 'Supporting documents'], ['outputs', 'Communications']];
+  var TABS = [['ai', 'AI decision'], ['docs', 'Supporting documents'], ['outputs', 'Communications']];
+  /* Copilot opens on "What would you like to draft?"; the suggested set is one click away */
+  var CHAT_START = { step: '2', path: 'set', type: '', picked: '', other: '', checks: {}, fromSet: false };
   var NOT_IN_POC = {
     dashboard: 'Dashboard view is coming soon',
     ask: 'Copilot chat is not connected in the POC'
@@ -16,17 +18,19 @@
   var state = {
     view: 'list', pid: D.PATIENTS[0].id, tab: 'ai',
     // list
-    q: '', stage: 'All', recvOn: '', urgOnly: false, sel: {}, hideCols: {}, colMenu: false,
+    q: '', lookupQ: '', stage: 'All', recvOn: '', urgOnly: false, sel: {}, hideCols: {}, colMenu: false,
     // triage work (in memory only)
     status: {}, dec: {},
+    // patient header: triage status menu
+    statusOpen: false,
     // AI decision tab
-    tnode: {}, showNA: false,
+    tnode: {}, showNA: false, whyOpen: false,
     // documents tab
-    doc: '', docFilter: 'all', labOpen: '',
+    doc: '', docFilter: 'all', labSel: '',
     // communications tab
-    pick: {}, addrs: {}, edits: {}, editing: false, tipPinned: false,
-    // patient card: referral info below the triage status (open by default)
-    ptMore: true,
+    pick: {}, addrs: {}, edits: {}, editing: false, copied: {},
+    // Copilot chat panel: collapsed to the bubble until opened
+    chatOpen: false, chatW: 400, chatMsg: '', chat: CHAT_START,
     // export dialog
     exp: false, scope: 'view', cols: D.COLS.map(function () { return true; }),
     toast: ''
@@ -36,10 +40,11 @@
     var changed = false;
     for (var k in patch) if (state[k] !== patch[k]) { changed = true; break; }
     if (!changed) return;
-    var prevView = state.view, prevPid = state.pid;
+    var prevView = state.view, prevPid = state.pid, prevTab = state.tab;
     Object.assign(state, patch);
     var moved = state.view !== prevView || state.pid !== prevPid;
     syncHash(moved);
+    resetScroll = moved || state.tab !== prevTab;
     render();
     if (moved) window.scrollTo(0, 0);
   }
@@ -105,7 +110,7 @@
       var r = E.results[i], taken = i === E.taken;
       var evd = (r.ev || []).map(function (id) { return byId[id]; }).filter(Boolean);
       return {
-        id: b.id, cond: b.cond, act: b.act, det: b.det, next: b.next || [], taken: taken, met: r.met, on: sel === b.id,
+        id: b.id, cond: b.cond, act: b.act, det: b.det, next: b.next || [], taken: taken, met: r.met, on: sel === b.id, v: r.v,
         metTag: r.met ? (taken ? 'Matched criteria' : 'Also met') : 'Not met',
         trend: R.trendOf(p.id, b.id), evd: evd,
         focus: {
@@ -128,8 +133,8 @@
     };
     var refDocs = [byId[f.ev.order], f.ev.note && f.ev.note !== f.ev.order ? byId[f.ev.note] : null].filter(Boolean);
     var refFocus = {
-      kicker: 'Referral received', title: 'Referral received ' + X.recvLong(p.recv), badge: f.src.charAt(0).toUpperCase() + f.src.slice(1), badgeClass: 'tag--outline',
-      qText: p.q, why: 'This is the question the triage has to answer. The pathway below is chosen from the indication and this question.',
+      kicker: 'Referral (trigger)', title: 'Referral received ' + X.recvLong(p.recv), badge: 'Trigger', badgeClass: 'tag--outline', ref: true,
+      why: 'The referral question is what the triage has to answer. The pathway is chosen from the indication and this question.',
       evd: refDocs, noEvd: false, crit: []
     };
 
@@ -158,8 +163,8 @@
       E: E, f: f, est: !!f.est, estText: f.estWhy || '',
       pathName: E.path.name, pathHit: E.path.hit, srcLabel: f.src + ' request',
       headline: E.outcome, sel: sel, branches: branches, taken: taken,
-      shown: branches.filter(function (b) { return b.taken || b.met || b.on; }),
-      hidden: branches.filter(function (b) { return !(b.taken || b.met || b.on); }),
+      shown: branches.filter(function (b) { return b.taken || b.met; }),
+      hidden: branches.filter(function (b) { return !(b.taken || b.met); }),
       focus: sel === 'ref' ? refFocus : sel === 'path' ? pathFocus : (onBranch ? onBranch.focus : pathFocus),
       uses: uses, refDocId: f.ev.order,
       trendBranch: branches.filter(function (b) { return b.trend; })[0] || null
@@ -174,38 +179,35 @@
       var key = p.id + ':' + o.id, edited = state.edits[key] != null;
       return Object.assign(o, { key: key, edited: edited, text: edited ? state.edits[key] : X.toText(o) });
     });
-    var pick = state.pick[p.id] || '';
-    var sugId = /^Hematology referral accepted|^Established/.test(outs[1].title) ? 'pat' : 'ref';
-    var sug = outs.filter(function (o) { return o.id === sugId; })[0];
-    var t = tl.taken;
-    return {
-      outs: outs, pick: pick, out: outs.filter(function (o) { return o.id === pick; })[0] || null,
-      opts: opts, addr: addr, sug: sug,
-      act: tl.est ? 'Established patient — skip triage, send to scheduling' : t ? t.act : tl.headline,
-      cond: tl.est ? tl.estText : t ? 'If ' + t.cond + ' · ' + tl.pathName : tl.pathName,
-      det: t ? t.det : [],
-      missing: p.ai.prereq.filter(function (x) { return x.st === 'Missing'; }),
-      tipPinned: state.tipPinned
-    };
+    var pick = state.pick[p.id] || outs[0].id;
+    return { outs: outs, pick: pick, out: outs.filter(function (o) { return o.id === pick; })[0] || outs[0], opts: opts, addr: addr };
   }
 
   /* ================= shared fragments ================= */
   /* Stage → badge palette (pill). Color always pairs with the status label. */
   var STAGE_BADGE = { 'Received': 'neutral', 'Awaiting / Pending': 'warning', 'Sent to scheduling': 'info', 'Scheduled': 'success', 'Declined': 'danger', 'Canceled': 'dashed' };
   var ICON = {
+    home: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 9 10 3.5 16.5 9v7a1 1 0 0 1-1 1H12v-4.5H8V17H4.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     inbox: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 11.5V15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5M3 11.5 5 4.5h10l2 7M3 11.5h4l1 2h4l1-2h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     download: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 3v9m0 0L6.5 8.5M10 12l3.5-3.5M4 14v2h12v-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    warn: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2l6.5 11.5h-13L8 2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
     dashboard: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="3" width="6" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="11" y="3" width="6" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="11" y="10" width="6" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="13" width="6" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
     chevron: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     chevL: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10 4L6 8l4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     chevR: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    back: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10 3.5L5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    check: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    info: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="6.3" r="1.1" fill="currentColor"/></svg>',
+    search: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    restart: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 10a6 6 0 1 0 1.8-4.3M4 3.5v3h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    panel: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4" width="14" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 4v12M7 8l2 2-2 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    send: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    mail: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="5" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 6l6.5 5 6.5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+    note: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M6 3h6l3 3v11H6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 10h5M8 13h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    calendar: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4.5" width="14" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 8.5h14M7 3v3M13 3v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   };
 
   function badge(kind, text) { return '<span class="badge badge--' + kind + '">' + text + '</span>'; }
   function stageBadge(r) { return badge(STAGE_BADGE[r.stage], e(r.status)); }
-  function aiBadge(text) { return badge('info', '✦ ' + e(text)); }
+  function aiBadge(text) { return badge('ai', '✦ ' + e(text)); }
 
   function statusSelect(id, current, rec, cls, label, withLabel) {
     return when(withLabel !== false, '<label class="sr" for="' + id + '">' + e(label) + '</label>') +
@@ -220,31 +222,42 @@
   function hlText(d) { return e(d.pre) + ' <mark class="hl">' + e(d.hl) + '</mark> ' + e(d.post); }
   function isDelay(act) { return /^(Delay|Defer)/.test(act); }
 
-  /* Decision summary card, used in the communications tooltip */
-  function decisionCard(c) {
-    return '<div class="node node--action' + (isDelay(c.act) ? ' node--delay' : '') + '" style="align-self:stretch">' +
-      '<span class="t-sub">' + e(c.act) + '</span><span class="node__detail">' + e(c.cond) + '</span>' +
-      each(c.det, function (d) { return '<span class="node__detail">• ' + e(d) + '</span>'; }) + '</div>';
-  }
-
   /* ================= app shell ================= */
   function rail() {
-    var onList = state.view === 'list';
+    var onList = state.view === 'list', onLookup = state.view === 'lookup';
     return '<nav class="rail" aria-label="Main">' +
       '<span class="rail__mark" aria-hidden="true">HT</span>' +
-      '<button type="button" class="rail__item is-active" ' + act('home') + (onList ? ' aria-current="page"' : '') + ' aria-label="New consults" data-tip="New consults">' + ICON.inbox + '</button>' +
+      '<button type="button" class="rail__item' + (onLookup ? '' : ' is-active') + '" ' + act('home') + (onList ? ' aria-current="page"' : '') + ' aria-label="Home: new consults" data-tip="Home · New consults">' + ICON.home + '</button>' +
       '<button type="button" class="rail__item rail__item--soon" ' + act('notInPoc', 'dashboard') + ' aria-disabled="true" aria-label="Dashboard, coming soon" data-tip="Dashboard · coming soon">' + ICON.dashboard + '<span class="rail__soon" aria-hidden="true"></span></button>' +
       '<button type="button" class="rail__item" ' + act('exportOpen') + ' aria-label="Export to CSV" data-tip="Export to CSV">' + ICON.download + '</button>' +
+      '<button type="button" class="rail__item' + (onLookup ? ' is-active' : '') + '" ' + act('lookup') + (onLookup ? ' aria-current="page"' : '') + ' aria-label="Patient lookup" data-tip="Patient lookup">' + ICON.search + '</button>' +
       '<span class="grow"></span>' +
       '<span class="rail__avatar" role="img" aria-label="Signed in as triage RN">RN</span></nav>';
-  }
-  /* Account-wide notice sits above the workspace header */
-  function notice() {
-    return '<div class="notice notice--warning" role="note">' + ICON.warn + '<span><strong>Proof of concept.</strong> Mock referrals only — nothing you change is saved or written to Epic.</span></div>';
   }
   function searchBox() {
     return '<label class="sr" for="q">Patient lookup</label>' +
       '<input id="q" class="input search" type="search" placeholder="Patient lookup: name or MRN" autocomplete="off" data-input="q" value="' + e(state.q) + '">';
+  }
+
+  /* ================= patient lookup ================= */
+  function lookupView() {
+    var q = state.lookupQ.trim().toLowerCase();
+    var hits = q ? allRows().filter(function (r) { return (r.name + ' ' + r.first + ' ' + r.last + ' ' + r.mrn).toLowerCase().indexOf(q) >= 0; }) : [];
+    var header = '<header class="ws-header"><div class="ws-header__title"><h1 class="t-title">Patient lookup</h1><span class="t-meta">Find a referral by patient name or MRN</span></div></header>';
+    var search = '<div class="lookup-search"><label class="t-label" for="lookup-q">Patient name or MRN</label>' +
+      '<input id="lookup-q" class="input lookup-search__input" type="search" placeholder="Search by name or MRN" autocomplete="off" data-input="lookupQ" value="' + e(state.lookupQ) + '"></div>';
+    var results = !q
+      ? '<p class="lookup-empty t-small muted">Search by patient name or MRN to see results.</p>'
+      : !hits.length
+        ? '<p class="lookup-empty t-small muted">No patients match “' + e(state.lookupQ.trim()) + '”.</p>'
+        : '<div class="table-wrap"><table class="consults lookup-table" aria-label="Lookup results"><thead><tr><th>Patient</th><th>MRN</th><th>Indication</th><th>Referring MD</th><th>Received</th><th>AI decision</th><th>Triage status</th></tr></thead><tbody>' +
+          each(hits, function (r) {
+            return '<tr><td><button type="button" class="link name-btn" ' + act('open', r.id) + '>' + e(r.name) + '</button>' + when(r.est, '<div class="t-meta">Established patient</div>') + '</td>' +
+              '<td class="nowrap">' + e(r.mrn) + '</td><td class="strong">' + e(r.ind) + '</td><td>' + e(r.refMd) + '</td><td class="nowrap">' + recvShort(r.recv) + '</td>' +
+              '<td>' + aiBadge(r.aiShort) + '</td><td>' + stageBadge(r) + '</td></tr>';
+          }) + '</tbody></table></div>';
+    return header + '<main class="page" id="main">' + search +
+      '<section class="card" aria-labelledby="lookup-h"><div class="card__head"><h2 id="lookup-h" class="t-heading">Results</h2>' + when(q, '<span class="t-meta" role="status">' + hits.length + ' found</span>') + '</div>' + results + '</section></main>';
   }
 
   /* ================= consult list ================= */
@@ -252,11 +265,10 @@
     var all = allRows(), base = filteredRows(false), rows = viewRows();
     var table = rows.filter(function (r) { return !r.est; }), est = rows.filter(function (r) { return r.est; });
     var selN = all.filter(function (r) { return state.sel[r.id]; }).length;
-    var allChecked = rows.length > 0 && rows.every(function (r) { return state.sel[r.id]; });
     var stages = [{ k: 'All', label: 'All stages', n: base.length }].concat(D.STAGES.map(function (k) { return { k: k, label: k, n: base.filter(function (r) { return r.stage === k; }).length }; }));
 
     var header = '<header class="ws-header"><div class="ws-header__title"><h1 class="t-title">New consults</h1><span class="t-meta">' + e(D.TODAY) + ' · ' + all.filter(function (r) { return r.open; }).length + ' open · urgent first</span></div>' +
-      '<div class="ws-header__actions">' + searchBox() + '<button type="button" class="btn btn--secondary" ' + act('quickView') + '>Export view (' + rows.length + ')</button></div></header>';
+      '<div class="ws-header__actions">' + searchBox() + '</div></header>';
 
     var dates = all.map(function (r) { return r.recv; }).sort();
     var filters = '<div class="filters" role="group" aria-label="Filter consults"><span class="t-label">Filter by</span><div class="row g-3">' +
@@ -271,42 +283,43 @@
     var toolbar = when(selN, '<div class="toolbar" role="region" aria-label="Selected referrals">' +
       '<span class="t-sub">' + selN + ' selected</span><button type="button" class="btn btn--secondary btn--sm" ' + act('quickSel') + '>' + ICON.download + 'Export selected (' + selN + ')</button><button type="button" class="btn btn--secondary btn--sm" ' + act('exportOptions') + '>Export options…</button><button type="button" class="btn btn--tertiary btn--sm" ' + act('clearSel') + '>Clear selection</button></div>');
 
+    /* New and established consults share one table layout: same columns, selection and status */
     var cols = TCOLS.filter(function (c) { return !state.hideCols[c.k]; });
-    var tableHtml = '<div class="table-wrap"><table class="consults"><thead><tr>' +
-      '<th class="col-check"><label class="sr" for="sel-all">Select all</label><input id="sel-all" type="checkbox" data-input="selAll"' + (allChecked ? ' checked' : '') + '></th>' +
-      each(cols, function (c) { return '<th' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + e(c.label) + '</th>'; }) +
-      '</tr></thead><tbody>' +
-      each(table, function (r) {
-        return '<tr' + (state.sel[r.id] ? ' class="is-selected"' : '') + '>' +
-          '<td><input type="checkbox" id="sel-' + r.id + '" data-input="sel" data-arg="' + r.id + '"' + (state.sel[r.id] ? ' checked' : '') + ' aria-label="Select ' + e(r.name) + '"></td>' +
-          each(cols, function (c) { return c.td(r); }) +
-          '</tr>';
-      }) +
-      '</tbody></table></div>' + when(!table.length, '<p class="t-small muted p-4">No new consults match these filters.</p>');
-
+    function consultTable(list, group, label, empty) {
+      var checked = list.length > 0 && list.every(function (r) { return state.sel[r.id]; });
+      /* fixed column widths keep the two tables' columns lined up */
+      return '<div class="table-wrap"><table class="consults" aria-label="' + e(label) + '"><colgroup><col class="col-check">' + each(cols, function (c) { return '<col style="width:' + c.w + '%">'; }) + '</colgroup><thead><tr>' +
+        '<th class="col-check"><label class="sr" for="sel-all-' + group + '">Select all ' + e(label.toLowerCase()) + '</label><input id="sel-all-' + group + '" type="checkbox" data-input="selAll" data-arg="' + group + '"' + (checked ? ' checked' : '') + '></th>' +
+        each(cols, function (c) { return '<th' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + e(c.label) + '</th>'; }) +
+        '</tr></thead><tbody>' +
+        each(list, function (r) {
+          return '<tr' + (state.sel[r.id] ? ' class="is-selected"' : '') + '>' +
+            '<td><input type="checkbox" id="sel-' + r.id + '" data-input="sel" data-arg="' + r.id + '"' + (state.sel[r.id] ? ' checked' : '') + ' aria-label="Select ' + e(r.name) + '"></td>' +
+            each(cols, function (c) { return c.td(r); }) +
+            '</tr>';
+        }) +
+        '</tbody></table></div>' + when(!list.length, '<p class="t-small muted p-4">' + e(empty) + '</p>');
+    }
+    var tableHtml = consultTable(table, 'new', 'New consults', 'No new consults match these filters.');
     var estHtml = '<section class="card" aria-labelledby="est-h"><div class="card__head"><h2 id="est-h" class="t-heading">Established hematology patients</h2><span class="t-meta">Seen in Hematology within 3 years — no triage needed, route straight to scheduling.</span></div>' +
-      each(est, function (r) {
-        return '<div class="est-row" style="border-top:0"><span class="stack" style="min-width:200px"><button type="button" class="link name-btn" ' + act('open', r.id) + '>' + e(r.name) + '</button><span class="t-meta">MRN ' + e(r.mrn) + '</span></span>' +
-          '<span class="t-small muted" style="flex:1 1 320px">' + e(r.ind) + ' · ' + e(r.refMd) + '</span>' + stageBadge(r) +
-          '<button type="button" class="btn btn--secondary" ' + act('send', r.id) + '>Send to scheduling</button></div>';
-      }) + when(!est.length, '<p class="t-small muted p-4">None in this view.</p>') + '</section>';
+      consultTable(est, 'est', 'Established patients', 'None in this view.') + '</section>';
 
     return header + '<main class="page" id="main">' + filters + '<section class="card" aria-label="New consults table">' + toolbar + tableHtml + '</section>' + estHtml + '</main>';
   }
 
   /* Consults table columns; the patient column is always shown */
   var TCOLS = [
-    { k: 'urg', label: 'Urgency', td: function (r) { return '<td>' + when(r.urgent, badge('error', e(r.urg))) + '</td>'; } },
-    { k: 'pt', label: 'Patient', fixed: true, td: function (r) { return '<td><button type="button" class="link name-btn" ' + act('open', r.id) + '>' + e(r.name) + '</button><div class="t-meta">Rec’d ' + recvShort(r.recv) + '</div></td>'; } },
-    { k: 'mrn', label: 'MRN', td: function (r) { return '<td class="nowrap">' + e(r.mrn) + '</td>'; } },
-    { k: 'md', label: 'Referring MD', td: function (r) { return '<td>' + e(r.refMd) + '</td>'; } },
-    { k: 'spec', label: 'Specialty', td: function (r) { return '<td>' + e(r.spec) + '</td>'; } },
-    { k: 'ind', label: 'Indication', td: function (r) { return '<td class="strong">' + e(r.ind) + '</td>'; } },
-    { k: 'q', label: 'Clinical question', cls: 'col-q', td: function (r) { return '<td class="muted">' + e(r.q) + '</td>'; } },
-    { k: 'type', label: 'Consult', td: function (r) { return '<td>' + e(r.type) + '</td>'; } },
-    { k: 'src', label: 'Int / Ext', td: function (r) { return '<td>' + e(r.src) + '</td>'; } },
-    { k: 'ai', label: 'AI decision', td: function (r) { return '<td>' + aiBadge(r.aiShort) + '</td>'; } },
-    { k: 'status', label: 'Triage status', td: function (r) { return '<td>' + statusSelect('st-' + r.id, r.status, r.aiRec, 'select--sm', 'Triage status for ' + r.name) + '</td>'; } }
+    { k: 'urg', w: 7, label: 'Urgency', td: function (r) { return '<td>' + when(r.urgent, badge('error', e(r.urg))) + '</td>'; } },
+    { k: 'pt', w: 12, label: 'Patient', fixed: true, td: function (r) { return '<td><button type="button" class="link name-btn" ' + act('open', r.id) + '>' + e(r.name) + '</button><div class="t-meta">Rec’d ' + recvShort(r.recv) + '</div></td>'; } },
+    { k: 'mrn', w: 6.5, label: 'MRN', td: function (r) { return '<td class="nowrap">' + e(r.mrn) + '</td>'; } },
+    { k: 'md', w: 9, label: 'Referring MD', td: function (r) { return '<td>' + e(r.refMd) + '</td>'; } },
+    { k: 'spec', w: 8.5, label: 'Specialty', td: function (r) { return '<td>' + e(r.spec) + '</td>'; } },
+    { k: 'ind', w: 11, label: 'Indication', td: function (r) { return '<td class="strong">' + e(r.ind) + '</td>'; } },
+    { k: 'q', w: 14, label: 'Clinical question', cls: 'col-q', td: function (r) { return '<td class="muted">' + e(r.q) + '</td>'; } },
+    { k: 'type', w: 6.5, label: 'Consult', td: function (r) { return '<td>' + e(r.type) + '</td>'; } },
+    { k: 'src', w: 6, label: 'Int / Ext', td: function (r) { return '<td>' + e(r.src) + '</td>'; } },
+    { k: 'ai', w: 8.5, label: 'AI decision', td: function (r) { return '<td>' + aiBadge(r.aiShort) + '</td>'; } },
+    { k: 'status', w: 11, label: 'Triage status', td: function (r) { return '<td>' + statusSelect('st-' + r.id, r.status, r.aiRec, 'select--sm', 'Triage status for ' + r.name) + '</td>'; } }
   ];
   function colPicker() {
     var shown = TCOLS.filter(function (c) { return !state.hideCols[c.k]; }).length;
@@ -321,107 +334,155 @@
   }
 
   /* ================= patient view ================= */
-  function patientView() {
-    var p = patient(state.pid), r = rowOf(p), tl = treeModel(p), oc = commsModel(p, tl);
+  /* Referral facts, shown in the header popover and in the tree's evidence for "Referral received" */
+  function refTable(p, cls) {
+    var rows = [['Referring', p.refMd, true], ['Specialty', p.spec], ['Source', p.src], ['Requested', p.type], ['Received', X.recvLong(p.recv)], ['Indication', p.ind, true]];
+    return '<dl class="ref-table ' + cls + '">' + each(rows, function (f) {
+      return '<div class="ref-table__row"><dt>' + e(f[0]) + '</dt><dd' + (f[2] ? ' class="strong"' : '') + '>' + e(f[1]) + '</dd></div>';
+    }) + '</dl>';
+  }
+
+  /* ⓘ next to the name: opens on hover or keyboard focus (CSS) */
+  function refInfo(p, refDoc) {
+    return '<span class="ref-info"><button type="button" id="ref-info-btn" class="ref-info__btn" aria-label="Referral details" aria-describedby="ref-pop">' + ICON.info + '</button>' +
+      '<div id="ref-pop" role="tooltip" class="ref-pop"><div class="ref-pop__head"><span class="t-sub">Referral details</span><span class="t-meta">Received ' + e(X.recvLong(p.recv)) + '</span></div>' +
+      refTable(p, 'ref-table--pop') +
+      '<div class="ref-pop__q"><span class="t-label">Clinical question · from the referral</span><div class="doc-text doc-text--sm">' + hlText(refDoc) + '</div>' +
+      '<span class="t-meta">' + e(refDoc.title + ' · ' + refDoc.date + ' · ' + refDoc.author) + '</span></div></div></span>';
+  }
+
+  /* Triage status: current value + "Change" menu, the AI's pick marked */
+  function statusMenu(p, r) {
+    var open = state.statusOpen;
+    return '<div class="status"><span id="status-lbl" class="t-label status__label">Triage status</span>' +
+      '<button type="button" id="status-btn" class="status__btn" ' + act('statusMenu') + ' aria-haspopup="listbox" aria-expanded="' + open + '" aria-labelledby="status-lbl status-val"' + (open ? ' aria-controls="status-menu"' : '') + '>' +
+      '<span id="status-val" class="status__value">' + e(r.status) + '</span>' + ICON.chevron + '</button>' +
+      when(open, '<div id="status-menu" class="status__menu" role="listbox" aria-label="Set triage status">' +
+        each(D.STAGES, function (g) {
+          return '<div role="group" aria-label="' + e(g) + '"><span class="t-label status__glabel" aria-hidden="true">' + e(g) + '</span>' +
+            each(D.STATUSES.filter(function (s) { return s[1] === g; }), function (s) {
+              var cur = s[0] === r.status;
+              return '<button type="button" class="status__opt' + (cur ? ' is-current' : '') + '" role="option" aria-selected="' + cur + '" ' + act('setStatus', s[0]) + '>' +
+                '<span class="status__check" aria-hidden="true">' + (cur ? ICON.check : '') + '</span><span class="grow">' + e(s[0]) + '</span></button>';
+            }) + '</div>';
+        }) + '</div>') + '</div>';
+  }
+
+  function patientHeader(p, r, tl, oc) {
     var rows = viewRows(), idx = rows.map(function (x) { return x.id; }).indexOf(p.id);
     var hasNext = idx >= 0 && idx < rows.length - 1, hasPrev = idx > 0;
     var refDoc = docsById(p)[tl.refDocId] || p.docs[0];
-
-    var header = '<header class="ws-header"><div class="ws-header__title">' +
-      '<button type="button" class="btn btn--tertiary btn--sm" ' + act('back') + '>' + ICON.back + 'New consults</button><span class="crumb-sep" aria-hidden="true">/</span>' +
-      '<h1 class="t-title">' + e(r.name) + '</h1>' + when(r.urgent, badge('error', 'Urgent · ' + e(p.urg))) + stageBadge(r) + '</div>' +
-      '<div class="ws-header__actions">' + searchBox() + '<nav class="pager" aria-label="Referral pages">' +
-      '<button type="button" class="pager__btn" ' + act('prev') + ' aria-label="Previous referral"' + (hasPrev ? '' : ' disabled') + '>' + ICON.chevL + '</button>' +
-      '<span class="t-meta" aria-live="polite">Referral ' + (idx >= 0 ? idx + 1 + ' of ' + rows.length : 'not in current view') + '</span>' +
-      '<button type="button" class="pager__btn" ' + act('next') + ' aria-label="Next referral"' + (hasNext ? '' : ' disabled') + '>' + ICON.chevR + '</button></nav></div></header>';
-
-    var tabs = '<nav class="ws-tabs" aria-label="Patient sections">' + each(TABS, function (t) {
+    var tabs = '<nav class="pt-tabs" aria-label="Referral sections">' + each(TABS, function (t) {
       var n = t[0] === 'docs' ? p.docs.length : t[0] === 'outputs' ? oc.outs.length : 0;
       return '<button type="button" class="tab" ' + act('tab', t[0]) + ' aria-current="' + (state.tab === t[0] ? 'page' : 'false') + '">' + e(t[1]) + when(n, '<span class="tab__count">' + n + '</span>') + '</button>';
     }) + '</nav>';
+    /* Referral pagination sits above the patient it pages through */
+    return '<header class="pt-header"><div class="pt-header__top">' +
+      '<nav class="pager" aria-label="Referral pages">' +
+      '<button type="button" class="pager__btn" ' + act('prev') + ' aria-label="Previous referral"' + (hasPrev ? '' : ' disabled') + '>' + ICON.chevL + '<span>Previous</span></button>' +
+      '<span class="t-small muted" aria-live="polite">Referral ' + (idx >= 0 ? idx + 1 + ' of ' + rows.length : 'not in current view') + '</span>' +
+      '<button type="button" class="pager__btn" ' + act('next') + ' aria-label="Next referral"' + (hasNext ? '' : ' disabled') + '><span>Next</span>' + ICON.chevR + '</button></nav>' +
+      '<div class="pt-header__title"><h1 class="pt-name">' + e(r.name) + '</h1>' + refInfo(p, refDoc) +
+      '<span class="t-small muted">' + p.age + ' ' + p.sex + ' · MRN ' + e(p.mrn) + '</span>' + when(r.urgent, badge('error', 'Urgent · ' + e(p.urg))) + '</div></div>' +
+      '<div class="pt-header__status">' + statusMenu(p, r) + when(r.status === p.ai.rec, badge('success', ICON.check + 'Matches the AI suggestion')) + '</div>' +
+      tabs + '</header>';
+  }
 
-    var aside = '<aside class="patient__aside" aria-label="Patient">' +
-      '<section class="card p-4 stack g-4"><div class="stack g-1"><h2 class="t-heading">' + e(p.first + ' ' + p.last) + '</h2><p class="t-meta">' + p.age + ' ' + p.sex + ' · MRN ' + e(p.mrn) + '</p></div>' +
-      '<div class="field"><label for="pt-status-' + p.id + '" class="t-label">Triage status</label>' + statusSelect('pt-status-' + p.id, r.status, p.ai.rec, '', 'Triage status', false) +
-      '<span class="t-meta">' + (state.status[p.id] ? 'Set by you just now' : p.statusBy ? 'Last set by ' + e(p.statusBy) + ' · ' + e(p.statusAt) : 'Default for new consults') + '</span></div>' +
-      '<button type="button" class="collapse-toggle" ' + act('ptMore') + ' aria-expanded="' + state.ptMore + '" aria-controls="pt-more"><span>Referral info</span>' + ICON.chevron + '</button>' +
-      when(state.ptMore, '<div id="pt-more" class="stack g-4">' +
-      '<dl class="dl-grid"><dt>Referring</dt><dd class="strong">' + e(p.refMd) + '</dd><dt>Specialty</dt><dd>' + e(p.spec) + '</dd><dt>Source</dt><dd>' + e(p.src) + '</dd><dt>Requested</dt><dd>' + e(p.type) + '</dd></dl>' +
-      '<div class="field"><span class="t-label">Indication</span><span class="t-sub">' + e(p.ind) + '</span></div>' +
-      '<div class="field"><span class="t-label">Clinical question · from the referral</span>' +
-        '<article class="doc-text doc-text--sm" aria-label="' + e(refDoc.title) + '">' + hlText(refDoc) + '</article>' +
-        '<span class="t-meta">' + e(refDoc.title + ' · ' + refDoc.date + ' · ' + refDoc.author) + '</span></div></div>') + '</section>' +
-      '<button type="button" class="btn btn--secondary btn--block" ' + act('notInPoc', 'ask') + '>✦ Ask the copilot about ' + e(p.first) + '</button>' +
-      '</aside>';
+  function patientView() {
+    var p = patient(state.pid), r = rowOf(p), tl = treeModel(p), oc = commsModel(p, tl);
+    var body = state.tab === 'docs' ? docsTab(p, tl) : state.tab === 'outputs' ? commsTab(p, tl, oc) : aiTab(p, tl, r);
+    return '<div class="pv"><div class="pv__main" data-scroll="main">' + patientHeader(p, r, tl, oc) +
+      '<main class="pv__body" id="main">' + body + '</main></div>' + chatPanel(p, tl, oc) + '</div>';
+  }
 
-    var body = state.tab === 'referral' ? referralTab(p, tl) : state.tab === 'docs' ? docsTab(p, tl) : state.tab === 'outputs' ? commsTab(p, tl, oc) : aiTab(p, tl);
-    return header + tabs + '<div class="patient">' + aside + '<main class="patient__main" id="main">' + body + '</main></div>';
+  /* Disclosure button: round chevron + underlined label */
+  function disc(name, open, controls, label, cls) {
+    return '<button type="button" class="disc' + (cls ? ' ' + cls : '') + '" ' + act(name) + ' aria-expanded="' + open + '" aria-controls="' + controls + '">' +
+      '<span class="disc__chev" aria-hidden="true">' + ICON.chevron + '</span><span class="disc__t">' + e(label) + '</span></button>';
   }
 
   /* ---------- AI decision tab ---------- */
+  /* "Why this decision": each reason points at the step of the tree it comes from */
+  function whyItems(p, tl) {
+    var t = tl.taken, items = [{ node: 'ref', text: tl.f.src + ' referral from ' + p.refMd + ', ' + p.spec + ': “' + p.q + '”' }];
+    if (tl.est) return items.concat([{ node: 'decision', text: tl.estText + ', so triage is skipped and the referral goes to scheduling.' }]);
+    items.push({ node: 'path', text: 'The indication, ' + p.ind.toLowerCase() + ', matched the ' + tl.pathName + ' algorithm. ' + tl.f.src + ' referral rules apply.' });
+    if (t) {
+      items.push({ node: t.id, text: t.v + ' meets “' + t.cond + '”, the first branch whose criteria are met.' });
+      if (t.evd[0]) items.push({ node: t.id, text: t.evd[0].title + ', ' + t.evd[0].date + ': ' + t.evd[0].hl });
+      items.push({ node: 'decision', text: t.act + (t.det.length ? ' · ' + t.det.join(' · ') : '') + '.' });
+    } else items.push({ node: 'decision', text: tl.headline + '.' });
+    return items;
+  }
+
   function branchRow(b) {
-    var dim = !b.taken;
-    return '<div class="branch' + (b.taken ? ' branch--taken' : '') + '">' +
-      '<span class="branch__conn" aria-hidden="true"></span>' +
-      '<button type="button" class="branch__btn" ' + act('node', b.id) + ' aria-pressed="' + b.on + '">' +
-      '<span class="branch__if"><span class="row g-2">' + badge(b.met ? 'success' : 'neutral', (b.met ? '✓ ' : '') + e(b.metTag)) + '</span><span class="branch__cond">' + e(b.cond) + '</span></span>' +
-      '<span class="branch__arrow" aria-hidden="true"><span class="branch__line"></span>▶</span>' +
-      '<span class="node node--action' + (isDelay(b.act) ? ' node--delay' : '') + (b.on ? ' is-selected' : '') + (dim ? ' is-dim' : '') + '" style="align-self:stretch">' +
-      '<span class="node__head"><span class="t-label">Decision + action</span>' + when(b.taken, aiBadge('AI suggestion')) + '</span>' +
-      '<span class="t-sub">' + e(b.act) + '</span>' +
-      each(b.det, function (d) { return '<span class="node__detail">• ' + e(d) + '</span>'; }) +
-      when(b.next.length, '<span class="node__detail strong" style="margin-top:4px">When results return:</span>' + each(b.next, function (n) { return '<span class="node__detail">' + e(n[0]) + ' → ' + e(n[1]) + '</span>'; })) +
-      '</span></button></div>';
+    return '<div class="branch" id="tree-b-' + e(b.id) + '"><span class="branch__conn' + (b.taken ? '' : ' branch__conn--dash') + '" aria-hidden="true"></span>' +
+      '<button type="button" class="branch-btn' + (b.on ? ' is-selected' : '') + '" ' + act('node', b.id) + ' aria-pressed="' + b.on + '">' +
+      badge(b.met ? 'success' : 'neutral', (b.met ? ICON.check : '') + e(b.metTag)) + '<span class="branch__cond">' + e(b.cond) + '</span>' +
+      '<span class="t-small muted">' + e(b.taken ? b.v : '→ ' + b.act) + '</span></button></div>';
+  }
+  function naRow(b) {
+    return '<div class="branch" id="tree-b-' + e(b.id) + '"><span class="branch__conn branch__conn--dash" aria-hidden="true"></span>' +
+      '<button type="button" class="branch-btn branch-btn--na' + (b.on ? ' is-selected' : '') + '" ' + act('node', b.id) + ' aria-pressed="' + b.on + '">' +
+      '<span class="na-pill">' + e(b.cond) + '</span><span class="t-small muted">→ ' + e(b.act) + '</span><span class="t-meta">Not met · ' + e(b.v) + '</span></button></div>';
+  }
+  function decisionBox(tl) {
+    var t = tl.taken;
+    var title = tl.est ? 'Established patient — skip triage, send to scheduling' : t ? t.act : tl.headline;
+    var det = tl.est ? [tl.estText + '. The pathway above is shown for reference only.'] : t ? t.det : [];
+    function li(x) { return '<li>' + e(x) + '</li>'; }
+    return '<section id="tree-decision" class="decision" tabindex="-1" aria-label="Decision and action">' +
+      '<div class="node__head"><span class="t-small muted">Decision + action</span>' + aiBadge('AI suggestion') + '</div>' +
+      '<span class="decision__title">' + e(title) + '</span>' + when(det.length, '<ul class="decision__list">' + each(det, li) + '</ul>') +
+      when(t && t.next.length, '<span class="t-small strong">When results return</span><ul class="decision__list">' + each(t ? t.next : [], function (n) { return li(n[0] + ' → ' + n[1]); }) + '</ul>') +
+      '</section>';
   }
 
-  function aiTab(p, tl) {
-    var fo = tl.focus, hidN = tl.hidden.length;
-    return '<section class="card p-5 stack g-3" aria-labelledby="rec-h">' +
-      '<div class="row g-2">' + aiBadge('AI suggestion') + '<span class="t-meta">Algorithm: <span class="strong">' + e(tl.pathName) + '</span> · ' + e(D.ALGOS[p.algo].ver) + '</span></div>' +
-      '<div class="row g-5 between start"><div class="stack g-3 rec__text"><h2 id="rec-h" class="t-title">' + e(tl.headline) + '</h2>' +
-      '<p class="t-body measure">' + e(p.ai.summary) + '</p></div>' +
-      '<button type="button" class="btn btn--primary rec__cta" ' + act('draftMsg') + '>Draft provider message</button></div></section>' +
+  function aiTab(p, tl, r) {
+    var fo = tl.focus, hidN = tl.hidden.length, applied = r.status === p.ai.rec, changed = !!state.status[p.id] && !applied;
+    var card = '<section class="card sugg" aria-labelledby="rec-h">' +
+      '<div class="sugg__head"><h2 id="rec-h" class="sugg__title">' + e(tl.headline) + '</h2>' +
+      '<span class="t-small muted">Algorithm: <strong class="strong">' + e(tl.pathName) + '</strong></span></div>' +
+      '<p class="sugg__summary measure">' + e(p.ai.summary) + '</p>' +
+      when(changed || !applied, '<div class="sugg__top">' +
+        when(!applied, '<div class="sugg__pill"><span>✦ AI suggestion: <strong>' + e(p.ai.rec) + '</strong></span><button type="button" class="btn btn--sm sugg__apply" ' + act('applyAI') + '>Apply</button></div>') +
+        when(changed, badge('neutral', 'Changed by RN')) + '</div>') +
+      '<div class="stack g-2">' + disc('whyToggle', state.whyOpen, 'why-list', 'Why this decision', 'disc--plain') +
+      when(state.whyOpen, '<ul id="why-list" class="why-list">' + each(whyItems(p, tl), function (w) {
+        return '<li><button type="button" class="why-link" ' + act('why', w.node) + '>' + e(w.text) + '</button></li>';
+      }) + '</ul>') + '</div></section>';
 
-      '<div class="cols">' +
-      '<section class="card cols__main" aria-labelledby="tree-h"><div class="card__head"><h2 id="tree-h" class="t-heading">Decision tree</h2>' +
-      '<div class="legend" role="note" aria-label="Legend"><span class="legend__item"><span class="legend__swatch" aria-hidden="true"></span>Referral (trigger)</span><span class="legend__item"><span class="legend__swatch legend__swatch--flow" aria-hidden="true"></span>Pathway</span><span class="legend__item"><span class="legend__swatch legend__swatch--action" aria-hidden="true"></span>Decision + action</span><span class="legend__item"><span class="legend__swatch legend__swatch--delay" aria-hidden="true"></span>Delay</span></div></div>' +
-      '<div class="canvas">' +
-      when(tl.est, '<div class="node node--action" style="align-self:stretch"><span class="node__head"><span class="t-label">Decision + action</span>' + aiBadge('AI suggestion') + '</span><span class="t-sub">Established patient — skip triage, send to scheduling</span><span class="node__detail">' + e(tl.estText) + '. The pathway below is shown for reference only.</span></div>') +
-      '<div class="tree' + (tl.est ? ' tree--faded' : '') + '">' +
-      '<button type="button" class="node' + (tl.sel === 'ref' ? ' is-selected' : '') + '" ' + act('node', 'ref') + ' aria-pressed="' + (tl.sel === 'ref') + '" aria-label="Referral received. Show the referral order and clinical question"><span class="t-label">Referral received · ' + e(X.recvLong(p.recv)) + '</span><span class="t-sub">' + e(p.refMd + ' · ' + p.spec) + '</span><span class="node__detail">Asks: “' + e(p.q) + '”</span></button>' +
+    var tree = '<section class="card cols__main" aria-labelledby="tree-h"><div class="card__head card__head--lg"><h2 id="tree-h" class="t-heading">Decision tree</h2>' +
+      '<div class="legend" role="note" aria-label="Legend"><span class="legend__item"><span class="legend__swatch" aria-hidden="true"></span>Referral (trigger)</span><span class="legend__item"><span class="legend__swatch legend__swatch--flow" aria-hidden="true"></span>Pathway</span><span class="legend__item"><span class="legend__swatch legend__swatch--action" aria-hidden="true"></span>Decision + action</span><span class="legend__item"><span class="legend__dash" aria-hidden="true"></span>Not met</span><span>Select a step to see its evidence</span></div></div>' +
+      '<div class="canvas"><div class="tree' + (tl.est ? ' tree--faded' : '') + '">' +
+      '<button type="button" id="tree-ref" class="node' + (tl.sel === 'ref' ? ' is-selected' : '') + '" ' + act('node', 'ref') + ' aria-pressed="' + (tl.sel === 'ref') + '"><span class="t-small muted">Referral received · ' + e(X.recvLong(p.recv)) + '</span><span class="node__title">' + e(p.refMd + ' · ' + p.spec) + '</span><span class="node__detail">Asks: “' + e(p.q) + '”</span></button>' +
       '<span class="stem" aria-hidden="true"></span>' +
-      '<button type="button" class="node node--path' + (tl.sel === 'path' ? ' is-selected' : '') + '" ' + act('node', 'path') + ' aria-pressed="' + (tl.sel === 'path') + '" aria-label="Pathway: ' + e(tl.pathName) + '. Show why this tree"><span class="t-label">Pathway · ' + e(tl.srcLabel) + '</span><span class="t-heading">' + e(tl.pathName) + '</span><span class="node__detail">From the referral: “' + e(p.ind) + '” · matched on “' + e(tl.pathHit) + '”</span></button>' +
+      '<button type="button" id="tree-path" class="node node--path' + (tl.sel === 'path' ? ' is-selected' : '') + '" ' + act('node', 'path') + ' aria-pressed="' + (tl.sel === 'path') + '"><span class="t-small muted">Pathway · ' + e(tl.srcLabel) + '</span><span class="node__title node__title--lg">' + e(tl.pathName) + '</span><span class="node__detail">From the referral: “' + e(p.ind) + '” · matched on “' + e(tl.pathHit) + '”</span></button>' +
       '<div class="branches">' + each(tl.shown, branchRow) +
-      when(hidN, '<div class="branch"><span class="branch__conn" aria-hidden="true"></span><button type="button" class="na-toggle" ' + act('toggleNA') + ' aria-expanded="' + state.showNA + '">' + (state.showNA ? '▾ Hide ' : '▸ Show ') + hidN + ' not applicable branch' + (hidN === 1 ? '' : 'es') + ' — criteria not met</button></div>' + when(state.showNA, each(tl.hidden, branchRow))) +
-      '</div></div></div></section>' +
+      when(hidN, disc('toggleNA', state.showNA, 'na-list', (state.showNA ? 'Hide ' : 'Show ') + hidN + ' branch' + (hidN === 1 ? '' : 'es') + ' with criteria not met', 'disc--na') +
+        when(state.showNA, '<div id="na-list" class="stack g-2">' + each(tl.hidden, naRow) + '</div>')) +
+      '</div></div>' + decisionBox(tl) + '</div></section>';
 
-      /* Inspector stays next to the canvas */
-      '<aside class="inspector cols__side" aria-labelledby="ev-h"><span class="t-label">Supporting evidence · ' + e(fo.kicker) + '</span>' +
-      '<div class="row g-2 start"><h3 id="ev-h" class="t-heading" style="flex:1 1 200px">' + e(fo.title) + '</h3>' + badge(fo.badge === 'Met' ? 'success' : 'neutral', e(fo.badge)) + '</div>' +
-      when(fo.qText, '<div class="callout"><span class="t-label">Clinical question to answer</span><span class="t-sub">' + e(fo.qText) + '</span></div>') +
+    /* Evidence for the selected step stays next to the tree */
+    var aside = '<aside class="inspector cols__side" id="tree-evidence" aria-labelledby="ev-h">' +
+      '<div class="stack g-1"><span class="t-small muted">Supporting evidence</span>' +
+      '<div class="row g-2 between"><h3 id="ev-h" class="ev-title">' + e(fo.title) + '</h3>' + badge(fo.badge === 'Met' ? 'success' : 'neutral', e(fo.badge)) + '</div></div>' +
       '<p class="t-body divider"><strong>Why:</strong> ' + e(fo.why) + '</p>' +
-      when(fo.crit.length, '<div class="stack g-1"><span class="t-label">Criteria from the tree</span>' + each(fo.crit, function (k) { return '<span class="t-small">' + k.mark + ' ' + e(k.t) + '</span>'; }) + '</div>') +
+      when(fo.ref, '<div class="stack g-2"><span class="t-sub">Referral details</span>' + refTable(p, 'ref-table--box') + '</div>') +
+      when(fo.crit.length, '<div class="stack g-1"><span class="t-sub">Criteria from the tree</span>' + each(fo.crit, function (k) { return '<span class="t-small">' + k.mark + ' ' + e(k.t) + '</span>'; }) + '</div>') +
       evidenceTrend(p, fo.trend) +
-      when(fo.evd.length, '<span class="t-label">Supporting documents</span>' + each(fo.evd, function (d) {
-        return '<blockquote class="quote"><span class="t-meta">' + e(d.type + ' · ' + d.title + ' · ' + d.date + ' · ' + d.author) + '</span><span class="t-body">' + hlText(d) + '</span></blockquote>';
-      })) +
+      when(fo.evd.length, '<span class="t-sub">' + (fo.ref ? 'Clinical question · ' : '') + 'Supporting documents · ' + fo.evd.length + '</span><div class="stack g-2">' + each(fo.evd, function (d) {
+        return '<button type="button" class="ev-doc" ' + act('openDoc', d.id) + '><span class="t-meta">' + e(d.type + ' · ' + d.title + ' · ' + d.date) + '</span><span class="ev-doc__text">' + hlText(d) + '</span></button>';
+      }) + '</div><button type="button" class="link self-start t-small" ' + act('tab', 'docs') + '>Open all in Supporting documents</button>') +
       when(fo.noEvd, '<span class="t-small muted">Taken from structured chart data — no note passage.</span>') +
-      '</aside></div>';
+      '</aside>';
+
+    return card + '<div class="cols">' + tree + aside + '</div>';
   }
 
-  /* ---------- Referral details tab ---------- */
   /* Document filter groups: referral orders, labs and other results, everything else is a provider note */
   var DOC_FILTERS = [['all', 'All'], ['labs', 'Labs'], ['referral', 'Referral notes'], ['provider', 'Provider notes']];
   function docGroup(d) { return /referral/i.test(d.type) ? 'referral' : /lab|pathology|imaging/i.test(d.type) ? 'labs' : 'provider'; }
-  function referralTab(p, tl) {
-    var fields = [['Referring provider', p.refMd], ['Specialty', p.spec], ['Facility', p.facility], ['Source', p.src + ' referral'], ['Consult type requested', p.type], ['Referral order', p.order], ['Diagnosis', p.dx]];
-    return '<div class="cols"><div class="cols__main stack g-5">' +
-      '<section class="card" aria-labelledby="rf-h"><div class="card__head"><h2 id="rf-h" class="t-heading">Referral received · ' + e(X.recvLong(p.recv)) + '</h2>' + badge('neutral', e(p.src)) + '</div>' +
-      '<div class="p-4 stack g-5"><dl class="dl-fields">' + each(fields, function (f) { return '<div class="field"><dt class="t-label">' + e(f[0]) + '</dt><dd class="t-body">' + e(f[1]) + '</dd></div>'; }) + '</dl>' +
-      '<div class="node node--path row g-3 between" style="align-self:stretch;flex-direction:row"><span class="stack g-1" style="flex:1 1 280px"><span class="t-label">Pathway chosen from this referral</span><span class="t-sub">' + e(tl.pathName + ' · ' + tl.srcLabel) + '</span><span class="node__detail">Matched on “' + e(tl.pathHit) + '”</span></span>' +
-      '<button type="button" class="btn btn--tertiary btn--sm" ' + act('goNode', 'path') + '>See in decision tree</button></div>' +
-      '<div class="row g-2" role="group" aria-label="Pre-checks"><span class="t-label">Pre-checks</span>' + (tl.est ? badge('warning', 'Established patient — skip triage') : badge('success', '✓ Not an established patient')) + '</div></div></section></div></div>';
-  }
 
   /* ---------- Supporting documents tab ---------- */
   /* Lab dates are MM/DD in the referral year */
@@ -547,95 +608,190 @@
       when(l.rule, l.rule && ('<p class="t-small muted">Latest result ' + (last.v < l.rule.v ? 'meets' : 'does not meet') + ' the decision rule: ' + e(l.rule.label) + '.</p>'));
   }
 
-  function labsTable(rows) {
-    var dates = labDates(rows), cols = 3 + dates.length;
-    return '<div class="stack g-2"><div class="row g-3 between"><h3 id="dc-labs" class="t-sub">Labs</h3><span class="t-meta">L / H = outside the reference range · <span class="lab-crit">Red</span> = meets a decision rule · Select a row to see its trend</span></div>' +
+  /* Labs table: select a row to see its trend in the panel below the table */
+  function labsBlock(rows) {
+    var dates = labDates(rows);
+    var trendRows = rows.map(function (l, i) { return l.vals ? String(i) : null; }).filter(function (k) { return k != null; });
+    var selKey = trendRows.indexOf(state.labSel) >= 0 ? state.labSel : trendRows[0];
+    var sel = selKey != null ? rows[+selKey] : null;
+    return '<div class="stack g-3"><div class="row g-3 between baseline"><h3 id="dc-labs" class="t-heading">Labs</h3><span class="t-meta">L / H = outside the reference range · <span class="lab-crit">Red</span> = meets a decision rule · Select a row to see its trend</span></div>' +
       '<div class="table-wrap labs-wrap"><table class="labs" aria-labelledby="dc-labs"><thead><tr><th scope="col">Component</th><th scope="col">Ref range</th><th scope="col">Trend</th>' +
       each(dates, function (d) { return '<th scope="col" class="labs__date">' + e(d) + '<span>' + LAB_YEAR + '</span></th>'; }) + '</tr></thead><tbody>' +
       each(rows, function (l, i) {
         var key = String(i);
         if (!l.vals) {
-          return '<tr><th scope="row"><span class="labs__name labs__name--static"><span class="strong">' + e(l.name) + '</span></span></th><td class="muted">—</td><td></td>' +
+          return '<tr><th scope="row"><span class="strong">' + e(l.name) + '</span></th><td class="muted">—</td><td></td>' +
             each(dates, function (d) { return '<td' + (d === l.date && l.flag ? ' class="lab-crit"' : '') + '>' + (d === l.date ? e(l.text) : '') + '</td>'; }) + '</tr>';
         }
-        var open = state.labOpen === key;
-        return '<tr class="labs__row' + (open ? ' is-open' : '') + '" ' + act('labRow', key) + '><th scope="row">' +
-          '<button type="button" id="lab-btn-' + i + '" class="labs__name" aria-expanded="' + open + '" aria-controls="lab-det-' + i + '">' + ICON.chevron +
-          '<span><span class="strong">' + e(l.name) + '</span> <span class="t-meta">' + e(l.unit) + '</span></span></button></th>' +
+        var on = key === selKey;
+        return '<tr class="labs__row' + (on ? ' is-selected' : '') + '" ' + act('labRow', key) + '><th scope="row">' +
+          '<button type="button" id="lab-btn-' + i + '" class="labs__name" aria-pressed="' + on + '" aria-controls="lab-panel">' +
+          '<span class="strong">' + e(l.name) + '</span> <span class="t-meta">' + e(l.unit) + '</span></button></th>' +
           '<td>' + l.lo + '–' + l.hi + '</td><td>' + sparkline(l) + '</td>' +
           each(dates, function (d) {
             var v = l.vals[d]; if (v == null) return '<td></td>';
             var fl = labFlag(l, v);
             return '<td' + (labCrit(l, v) ? ' class="lab-crit"' : fl ? ' class="lab-flag"' : '') + '>' + v + (fl ? '<sup aria-label="' + (fl === 'L' ? 'low' : 'high') + '">' + fl + '</sup>' : '') + '</td>';
-          }) + '</tr>' +
-          when(open, '<tr class="labs__detail" id="lab-det-' + i + '"><td colspan="' + cols + '"><div class="labs__chart"><div class="labs__plot">' + labLegend(l) + labChart(l) + '</div><div class="stack g-3 labs__summary">' + labSummary(l) + '</div></div></td></tr>');
-      }) + '</tbody></table></div></div>';
+          }) + '</tr>';
+      }) + '</tbody></table></div>' +
+      when(sel, sel && ('<div id="lab-panel" class="lab-panel" aria-live="polite"><div class="labs__plot"><span class="t-sub">' + e(sel.name) + ' <span class="t-meta">' + e(sel.unit) + ' · selected row</span></span>' +
+        labLegend(sel) + labChart(sel) + '</div><div class="stack g-2 labs__summary">' + labSummary(sel) + '</div></div>')) + '</div>';
   }
 
-  function docRows(list) {
-    return '<div class="stack g-2"><div class="row g-3 between"><h3 id="dc-docs" class="t-sub">Documents (' + list.length + ')</h3><span class="t-meta"><mark class="hl">Highlighted</mark> = used by the AI</span></div>' +
+  function docRows(list, uses) {
+    return '<div class="stack g-3"><div class="row g-3 between baseline"><h3 id="dc-docs" class="t-heading">Documents (' + list.length + ')</h3><span class="t-meta">Expand a row to read it</span></div>' +
       '<ul class="doc-rows" aria-labelledby="dc-docs">' + each(list, function (d) {
         var open = state.doc === d.id;
-        return '<li class="doc-row' + (open ? ' is-open' : '') + '"><button type="button" id="doc-btn-' + e(d.id) + '" class="doc-row__head" ' + act('docToggle', d.id) + ' aria-expanded="' + open + '" aria-controls="doc-body-' + e(d.id) + '">' + ICON.chevron +
-          '<span class="strong">' + e(d.type) + '</span><span class="doc-row__title">' + e(d.title) + '</span><span class="t-meta doc-row__meta">' + e(d.date + ' · ' + d.author) + '</span></button>' +
+        return '<li class="doc-row' + (open ? ' is-open' : '') + '" id="doc-' + e(d.id) + '"><button type="button" id="doc-btn-' + e(d.id) + '" class="doc-row__head" ' + act('docToggle', d.id) + ' aria-expanded="' + open + '" aria-controls="doc-body-' + e(d.id) + '">' + ICON.chevron +
+          '<span class="doc-row__title"><strong>' + e(d.type) + '</strong> <span class="muted">' + e(d.title) + '</span></span>' +
+          when(uses[d.id], '<span class="badge badge--ai">Used by AI</span>') +
+          '<span class="t-meta doc-row__meta">' + e(d.date + ' · ' + d.author) + '</span></button>' +
           when(open, '<div id="doc-body-' + e(d.id) + '" class="doc-row__body"><article class="doc-text">' + hlText(d) + '</article></div>') + '</li>';
       }) + '</ul></div>';
   }
 
-  function docsTab(p) {
+  function docsTab(p, tl) {
     var all = p.docs, f = state.docFilter, labs = (D.LABS && D.LABS[p.id]) || [];
     var list = f === 'all' ? all : all.filter(function (d) { return docGroup(d) === f; });
     var showLabs = (f === 'all' || f === 'labs') && labs.length;
     function count(k) { return k === 'all' ? all.length : all.filter(function (d) { return docGroup(d) === k; }).length; }
 
     return '<section class="card" aria-labelledby="dc-h">' +
-      '<div class="card__head"><h2 id="dc-h" class="t-heading">Supporting documents</h2></div>' +
-      '<div class="p-4 stack g-5"><div class="row g-2" role="group" aria-label="Filter documents">' + each(DOC_FILTERS, function (x) { return '<button type="button" class="filter" aria-pressed="' + (f === x[0]) + '" ' + act('docFilter', x[0]) + '>' + e(x[1]) + ' <span class="count">' + count(x[0]) + '</span></button>'; }) + '</div>' +
-      when(showLabs, labsTable(labs)) +
-      (list.length ? docRows(list) : when(!showLabs, '<p class="t-small muted">No documents in this filter.</p>')) +
+      '<div class="card__head card__head--lg"><h2 id="dc-h" class="t-heading">Supporting documents</h2><span class="t-small muted"><mark class="hl">Highlighted</mark> = used by the AI</span></div>' +
+      '<div class="card__body stack g-5"><div class="row g-2" role="group" aria-label="Filter documents">' + each(DOC_FILTERS, function (x) { return '<button type="button" class="filter" aria-pressed="' + (f === x[0]) + '" ' + act('docFilter', x[0]) + '>' + e(x[1]) + ' <span class="count">' + count(x[0]) + '</span></button>'; }) + '</div>' +
+      when(showLabs, labsBlock(labs)) +
+      (list.length ? docRows(list, tl.uses) : when(!showLabs, '<p class="t-small muted">No documents in this filter.</p>')) +
       '</div></section>';
   }
 
-
-  /* ---------- Communications tab (message editor) ---------- */
+  /* ---------- Communications tab: review, edit and copy what was drafted in Copilot ---------- */
+  function draftState(o) { return state.copied[o.key] ? 'Copied' : o.edited ? 'Edited' : 'Unedited'; }
   function commsTab(p, tl, oc) {
-    var o = oc.out;
-    /* Shows on hover or keyboard focus (CSS); a click pins it open */
-    var tip = '<span class="tip' + (oc.tipPinned ? ' is-pinned' : '') + '"><button type="button" id="tip-btn" class="tip-btn" ' + act('tipToggle') + ' aria-expanded="' + oc.tipPinned + '" aria-describedby="tip">ⓘ Built from the decision</button>' +
-      '<div role="tooltip" id="tip" class="tooltip"><span class="t-label">Built from the decision</span>' + decisionCard(oc) +
-      when(oc.missing.length, '<div class="stack g-1"><span class="t-label">Labs requested</span>' + each(oc.missing, function (x) { return '<span class="t-small">' + e(x.item) + (x.code !== '—' ? ' <span class="muted">' + e(x.code) + '</span>' : '') + '</span>'; }) + '</div>') +
-      '<button type="button" class="link t-small self-start" ' + act('goNode', tl.taken ? tl.taken.id : 'path') + '>See it in the decision tree →</button></div></span>';
+    var o = oc.out, st = draftState(o);
+    var segs = '<div class="row g-2" role="group" aria-label="Drafts">' + each(oc.outs, function (x) {
+      var s = draftState(x);
+      return '<button type="button" class="filter" aria-pressed="' + (o.id === x.id) + '" ' + act('pick', x.id) + '>' + e(x.label) + badge(s === 'Copied' ? 'success' : 'neutral', s) + '</button>';
+    }) + '</div>';
 
-    var picker = '<div class="picker">' +
-      '<div class="field" style="flex:1 1 340px"><label for="comms-pick" class="t-label">What do you want to draft?</label><select id="comms-pick" class="select" data-input="pick"><option value="">Choose a communication…</option>' +
-      each(oc.outs, function (x) { return '<option value="' + x.id + '"' + (oc.pick === x.id ? ' selected' : '') + '>' + e(x.label + ' — to ' + x.to) + '</option>'; }) + '</select></div>' +
-      (oc.opts.length
-        ? '<div class="field" style="flex:1 1 220px"><label for="comms-addr" class="t-label">Address to · routed providers</label><select id="comms-addr" class="select" data-input="addr">' +
-          each(oc.opts, function (n, i) { return '<option value="' + e(n) + '"' + (oc.addr === n ? ' selected' : '') + '>Dr. ' + e(n) + (i === 0 ? ' · 1st choice' : '') + '</option>'; }) + '</select></div>'
-        : '<span class="t-small muted" style="flex:1 1 200px;align-self:center">No provider routing for this decision</span>') +
-      '<div class="field" style="flex:1 1 240px"><span class="t-label">✦ Suggested next</span><button type="button" class="btn btn--tertiary self-start" style="margin-left:-12px" ' + act('pick', oc.sug.id) + '>' + e(oc.sug.label + ' → ' + oc.sug.to) + '</button></div></div>';
-
-    var draft = !o
-      ? '<div class="draft-empty"><span class="t-heading">Pick a communication to draft</span><span class="t-small muted" style="max-width:520px">The AI drafts it from the decision, the referral and the labs. You review it, edit if needed, and copy it into Epic.</span></div>'
-      : '<article class="editor" aria-label="Draft: ' + e(o.label) + '">' +
-        /* metadata above the toolbar and the editable body */
-        '<div class="editor__meta"><span class="t-sub">' + e(o.label) + '</span><span class="t-meta">' + e(o.meta) + '</span><span class="t-meta">→ ' + e(o.dest) + '</span></div>' +
-        '<div class="editor__bar">' + aiBadge('AI draft — review before charting') + '<span class="t-meta" role="status">' + (o.edited ? 'Edited · kept for this session' : 'Unedited AI draft') + '</span><span class="grow"></span>' +
-        when(o.edited, '<button type="button" class="btn btn--danger btn--sm" ' + act('resetDraft', o.key) + '>Discard edits</button>') +
-        '<button type="button" class="btn btn--secondary btn--sm" ' + act('toggleEdit') + '>' + (state.editing ? 'Done editing' : 'Edit') + '</button>' +
-        '<button type="button" class="btn btn--primary btn--sm" ' + act('copyDraft', o.id) + '>Copy for Epic</button></div>' +
-        '<div class="editor__body">' +
-        (state.editing
-          ? '<label class="sr" for="draft-edit">Edit draft</label><textarea id="draft-edit" class="editor__edit" data-input="edit" data-arg="' + e(o.key) + '">' + e(o.text) + '</textarea>'
-          : o.edited
-            ? '<pre class="editor__plain">' + e(o.text) + '</pre>'
-            : '<div class="editor__title"><h3 class="t-title">' + e(o.title) + '</h3></div>' +
-              each(o.sections, function (x) { return '<section class="editor__section stack g-1"><h4>' + e(x.h) + '</h4><p>' + e(x.p) + '</p></section>'; })) +
-        '</div></article>';
+    var draft = '<article class="editor" aria-label="Draft: ' + e(o.label) + '">' +
+      '<div class="editor__meta"><span class="editor__label">' + e(o.label) + '</span><span class="t-small muted">' + e(o.meta) + '</span><span class="t-small muted">→ ' + e(o.dest) + '</span></div>' +
+      '<div class="editor__bar">' + aiBadge('AI draft — review before charting') + '<span class="t-small muted" role="status">' +
+      (st === 'Copied' ? 'Copied for Epic · paste into the chart' : st === 'Edited' ? 'Edited · kept for this session' : 'Unedited AI draft') + '</span><span class="grow"></span>' +
+      when(o.edited, '<button type="button" class="btn btn--danger btn--sm" ' + act('resetDraft', o.key) + '>Discard edits</button>') +
+      '<button type="button" class="btn btn--secondary btn--sm" ' + act('toggleEdit') + '>' + (state.editing ? 'Done editing' : 'Edit') + '</button>' +
+      '<button type="button" class="btn btn--primary btn--sm" ' + act('copyDraft', o.id) + '>' + (st === 'Copied' ? 'Copied' : 'Copy for Epic') + '</button></div>' +
+      '<div class="editor__body">' +
+      (state.editing
+        ? '<label class="sr" for="draft-edit">Edit draft</label><textarea id="draft-edit" class="editor__edit" data-input="edit" data-arg="' + e(o.key) + '">' + e(o.text) + '</textarea>'
+        : o.edited
+          ? '<pre class="editor__plain">' + e(o.text) + '</pre>'
+          : '<div class="editor__title"><h3 class="t-title">' + e(o.title) + '</h3></div>' +
+            each(o.sections, function (x) { return '<section class="editor__section stack g-1"><h4>' + e(x.h) + '</h4><p>' + e(x.p) + '</p></section>'; })) +
+      '</div></article>';
 
     return '<section class="card" aria-labelledby="ot-h">' +
-      '<div class="card__head"><div class="comms-head"><h2 id="ot-h" class="t-heading">Communications</h2>' + tip + '</div><span class="t-meta">Drafted from the decision · review, edit and copy into Epic</span></div>' +
-      '<div class="p-4 stack g-4">' + picker + draft + '</div></section>';
+      '<div class="card__head card__head--lg"><div class="row g-3"><h2 id="ot-h" class="t-heading">Communications</h2>' + aiBadge('Drafted in Copilot') + '</div><span class="t-small muted">Review, edit and copy into Epic</span></div>' +
+      '<div class="card__body stack g-4">' + segs + draft + '</div></section>';
+  }
+
+  /* ================= Copilot chat panel (docked right on the patient page) ================= */
+  var CHAT_W = { min: 320, max: 560, def: 400 };
+  var CHAT_TYPES = [
+    ['Info request', 'Ask a hematologist to triage or advise', 'mail'],
+    ['Triage note', 'Document the decision in the chart', 'note'],
+    ['Message to referring office', 'Update ' + '{refMd}' + ' or request labs', 'mail'],
+    ['Note to scheduling', 'Book, hold or route a visit', 'calendar']];
+
+  function chatModel(p, tl, oc) {
+    var c = state.chat, name = ' — ' + p.first + ' ' + p.last;
+    var irTo = p.ai.d === 'md' && p.ai.irs.length ? p.ai.irs[0].to : '';
+    var items = oc.outs.map(function (o) {
+      var optional = o.id === 'pat' && /^(Hold|No scheduling)/.test(o.title);
+      var title = o.id === 'note' ? 'Triage note → Chart' : o.id === 'ref' ? 'Message → Referring office' : /^Scheduling/.test(o.to) ? 'Note to scheduling' : 'Message → Patient';
+      var sub = o.id === 'note' ? (irTo ? 'Documents the decision, with the MD triage request to ' + irTo : 'Documents the AI suggestion and your decision') : o.title.replace(name, '');
+      return { id: o.id, title: title, sub: (optional ? 'Optional: ' : '') + sub, to: o.to, o: o, checked: c.checks[o.id] != null ? c.checks[o.id] : !optional };
+    });
+    /* The 1st-choice routed provider is recommended; every other hematologist is a chip */
+    var routed = R.providerOptions(p).slice(0, 1).map(function (n) { return 'Dr. ' + n; });
+    var t = tl.taken;
+    var primary = routed.map(function (n) { return { name: n, sub: '1st choice · routed by rule' + (t ? ': ' + t.cond : ''), tag: 'Recommended' }; })
+      .concat([{ name: 'On-call hematologist', sub: 'For same-day concerns such as new bleeding', tag: '' }]);
+    var others = R.providers.map(function (n) { return 'Dr. ' + n; }).filter(function (n) { return routed.indexOf(n) < 0; });
+    var picked = c.picked || primary[0].name;
+
+    var drafts, request;
+    function card(it, title, to) { return { id: it.id, title: title || it.title, to: to || it.to, o: it.o }; }
+    function item(id) { return items.filter(function (x) { return x.id === id; })[0]; }
+    if (c.path === 'set') {
+      drafts = items.filter(function (x) { return x.checked; }).map(function (x) { return card(x); });
+      request = 'Draft ' + drafts.length + ' selected';
+    } else if (c.type === 'Info request') {
+      drafts = [card(item('note'), 'Info request → ' + picked, 'MD triage, in the triage note')];
+      request = 'Info request to ' + picked;
+    } else if (c.type === 'Note to scheduling') {
+      drafts = [card(item('pat'), 'Note to scheduling · book with ' + picked)];
+      request = 'Note to scheduling, book with ' + picked;
+    } else if (c.type === 'Message to referring office') {
+      drafts = [card(item('ref'))]; request = 'Message to referring office';
+    } else { drafts = [card(item('note'))]; request = 'Triage note'; }
+    var drafted = drafts.map(function (d) { return d.id; });
+    var next = items.filter(function (x) { return drafted.indexOf(x.id) < 0; })[0] || null;
+    return { c: c, items: items, n: items.filter(function (x) { return x.checked; }).length, primary: primary, others: others, picked: picked, drafts: drafts, request: request, next: next };
+  }
+
+  function chip(name, arg, label) { return '<button type="button" class="chip" ' + act(name, arg) + '>' + e(label) + '</button>'; }
+  function userMsg(text) { return '<div class="chat__user">' + e(text) + '</div>'; }
+
+  function chatPanel(p, tl, oc) {
+    var m = chatModel(p, tl, oc), c = m.c, body;
+    if (!state.chatOpen) {
+      return '<button type="button" id="chat-bubble" class="chat-bubble" ' + act('chatOpen') + ' aria-label="Open Copilot chat, ' + m.n + ' suggested drafts">✦ Copilot<span class="chat-bubble__n">' + m.n + '</span></button>';
+    }
+    var intro = '<p>I suggested <strong>' + e(tl.headline) + '</strong>.' + (c.step === '1' ? ' Here’s what usually goes out next.' : '') + '</p>';
+    if (c.step === '2') {
+      body = intro + when(c.fromSet, userMsg('Something else')) + '<p>What would you like to draft?</p><div class="stack g-2">' + each(CHAT_TYPES, function (x) {
+        return '<button type="button" class="chat-opt" ' + act('chatType', x[0]) + '><span class="chat-opt__icon" aria-hidden="true">' + ICON[x[2]] + '</span><span class="stack"><span class="strong">' + e(x[0]) + '</span><span class="t-meta">' + e(x[1].replace('{refMd}', p.refMd)) + '</span></span></button>';
+      }) + '<button type="button" class="link t-small self-start" ' + act('chatStep', '1') + '>' + (c.fromSet ? '← Back to the suggested set' : '✦ Or draft the suggested set (' + m.n + ')') + '</button></div>';
+    } else if (c.step === '3') {
+      var routedNote = m.primary.length > 1 ? m.primary[0].name + ' is the routed provider for this decision.' : 'No provider is routed for this decision.';
+      body = intro + userMsg(c.type) + '<p>' + (c.type === 'Note to scheduling' ? 'Which provider should scheduling book with? ' : 'Who should it go to? ') + e(routedNote) + '</p>' +
+        '<div class="chat-card chat-card--pad stack g-3" role="group" aria-label="Recipient">' +
+        '<span class="t-label">Routed providers</span>' + each(m.primary, function (x) {
+          var on = m.picked === x.name;
+          return '<button type="button" class="chat-radio' + (on ? ' is-on' : '') + '" ' + act('chatPick', x.name) + ' aria-pressed="' + on + '"><span class="chat-radio__dot" aria-hidden="true"></span>' +
+            '<span class="stack grow"><span class="strong">' + e(x.name) + '</span><span class="t-meta">' + e(x.sub) + '</span></span>' + when(x.tag, badge('success', e(x.tag))) + '</button>';
+        }) +
+        when(m.others.length, '<span class="t-label">Other hematologists</span><div class="row g-2">' + each(m.others, function (n) {
+          return '<button type="button" class="chip chip--lg' + (m.picked === n ? ' is-on' : '') + '" ' + act('chatPick', n) + ' aria-pressed="' + (m.picked === n) + '">' + e(n) + '</button>';
+        }) + '</div>') +
+        '<label class="t-label" for="chat-other">Someone else</label><input id="chat-other" class="input input--sm" type="text" placeholder="Search the directory or paste an Epic provider ID" autocomplete="off" data-input="chatOther" value="' + e(c.other || '') + '">' +
+        '<div class="row g-2"><button type="button" class="btn btn--primary" ' + act('chatDraftPicked') + '>Draft to ' + e(m.picked) + '</button><button type="button" class="btn btn--secondary" ' + act('chatStep', '2') + '>Back</button></div></div>';
+    } else if (c.step === '4') {
+      body = intro + userMsg(m.request) + '<p>' + (m.drafts.length === 1 ? 'Drafted 1 message.' : 'Drafted ' + m.drafts.length + ' messages.') + ' Open one to review it in Communications.</p>' +
+        each(m.drafts, function (d) {
+          var o = oc.outs.filter(function (x) { return x.id === d.id; })[0];
+          return '<div class="chat-card chat-draft"><span class="chat-draft__icon" aria-hidden="true">' + ICON.note + '</span><span class="stack grow"><span class="t-small strong">' + e(d.title) + '</span><span class="t-meta">' + e(d.to) + ' · ' + { Unedited: 'Unedited AI draft', Edited: 'Edited', Copied: 'Copied for Epic' }[draftState(o)] + '</span></span>' +
+            '<button type="button" class="btn btn--secondary btn--sm" ' + act('chatOpenDraft', d.id) + ' aria-label="Open ' + e(d.title) + ' in Communications">Open</button></div>';
+        }) +
+        '<div class="row g-2">' + chip('chatNotConnected', '', 'Shorten') + chip('chatNotConnected', '', 'More formal') + chip('chatStep', '3', 'Change recipient') + '</div>' +
+        when(m.next, m.next && ('<div class="chat-card chat-next"><span class="stack grow"><span class="t-meta strong">✦ Next suggested</span><span class="t-small">' + e(m.next.title + ': ' + m.next.sub.replace(/^Optional: /, '')) + '</span></span><button type="button" class="btn btn--primary btn--sm" ' + act('chatAdd', m.next.id) + '>Draft it</button></div>'));
+    } else {
+      body = intro + '<div class="chat-card"><div class="chat-card__head"><span class="t-meta strong">✦ Suggested next</span><span class="t-meta">Built from the decision</span></div>' +
+        each(m.items, function (x) {
+          return '<label class="chat-check"><input type="checkbox" id="chat-chk-' + x.id + '" data-input="chatCheck" data-arg="' + x.id + '"' + (x.checked ? ' checked' : '') + '><span class="stack"><span class="strong">' + e(x.title) + '</span><span class="t-meta">' + e(x.sub) + '</span></span></label>';
+        }) +
+        '<div class="row g-2 chat-card__foot"><button type="button" class="btn btn--primary" ' + act('chatDraftSet') + (m.n ? '' : ' disabled') + '>Draft ' + m.n + ' selected</button><button type="button" class="btn btn--secondary" ' + act('chatStep', '2') + '>Something else</button></div></div>' +
+        '<div class="row g-2">' + chip('chatWhy', '', 'Why this decision?') + chip('chatChange', '', 'What would change it?') + '</div>';
+    }
+    return '<aside class="chat" id="chat" style="width:' + state.chatW + 'px" aria-label="Copilot">' +
+      '<div id="chat-resizer" class="resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="' + CHAT_W.min + '" aria-valuemax="' + CHAT_W.max + '" aria-valuenow="' + state.chatW + '" aria-label="Resize Copilot panel. Drag, or use the left and right arrow keys. Double-click to reset."></div>' +
+      '<div class="chat__head"><span class="chat__avatar" aria-hidden="true">✦</span><span class="stack grow chat__who"><span class="t-sub">Copilot</span><span class="t-meta">' + e(p.last + ', ' + p.first + ' · MRN ' + p.mrn) + '</span></span>' +
+      '<button type="button" class="icon-btn" ' + act('chatReset') + ' aria-label="Start over" data-tip="Start over">' + ICON.restart + '</button>' +
+      '<button type="button" class="icon-btn" ' + act('chatClose') + ' aria-label="Collapse Copilot panel">' + ICON.panel + '</button></div>' +
+      '<div class="chat__body" data-scroll="chat" aria-live="polite">' + body + '</div>' +
+      '<div class="chat__foot"><div class="chat__composer"><label class="sr" for="chat-msg">Message Copilot</label><textarea id="chat-msg" rows="2" placeholder="Ask about ' + e(p.first) + ' or describe a message…" data-input="chatMsg">' + e(state.chatMsg) + '</textarea>' +
+      '<button type="button" class="chat__send" ' + act('chatSend') + ' aria-label="Send message">' + ICON.send + '</button></div>' +
+      '<span class="t-meta">Scoped to this referral. Review every draft before charting.</span></div></aside>';
   }
 
   /* ================= export dialog ================= */
@@ -666,6 +822,7 @@
 
   /* ================= render ================= */
   var root = document.getElementById('app');
+  var resetScroll = false;
 
   function focusKey(el) {
     if (!el || el === document.body || !root.contains(el)) return null;
@@ -679,9 +836,17 @@
     var selStart = null, selEnd = null, scrollTop = 0;
     if (key && active.setSelectionRange && /text|search|textarea/.test(active.type)) { selStart = active.selectionStart; selEnd = active.selectionEnd; scrollTop = active.scrollTop; }
 
-    root.innerHTML = '<div class="shell">' + rail() + '<div class="workspace">' + notice() + (state.view === 'patient' ? patientView() : listView()) + '</div></div>' +
+    /* Inner scroll areas (patient page, chat) keep their place across renders */
+    var scrolls = {};
+    root.querySelectorAll('[data-scroll]').forEach(function (el) { scrolls[el.getAttribute('data-scroll')] = el.scrollTop; });
+    if (resetScroll) delete scrolls.main;
+    resetScroll = false;
+
+    var pv = state.view === 'patient';
+    root.innerHTML = '<div class="shell' + (pv ? ' shell--fixed' : '') + '">' + rail() + '<div class="workspace">' + (pv ? patientView() : state.view === 'lookup' ? lookupView() : listView()) + '</div></div>' +
       exportDialog() + when(state.toast, '<div class="toast" role="status">' + e(state.toast) + '</div>');
-    document.title = (state.view === 'patient' ? patient(state.pid).last + ' · ' : '') + 'Hematology Triage Copilot';
+    root.querySelectorAll('[data-scroll]').forEach(function (el) { var k = el.getAttribute('data-scroll'); if (scrolls[k]) el.scrollTop = scrolls[k]; });
+    document.title = (state.view === 'patient' ? patient(state.pid).last + ' · ' : state.view === 'lookup' ? 'Patient lookup · ' : '') + 'Hematology Triage Copilot';
 
     if (key) {
       var el = root.querySelector(key);
@@ -694,9 +859,25 @@
 
   /* ================= actions ================= */
   function openPatient(id, tab) {
-    setState({ view: 'patient', pid: id, tab: tab || 'ai', doc: '', docFilter: 'all', labOpen: '', editing: false, tipPinned: false });
+    setState({ view: 'patient', pid: id, tab: tab || 'ai', doc: '', docFilter: 'all', labSel: '', editing: false, statusOpen: false, whyOpen: false, chat: CHAT_START, chatMsg: '' });
   }
-  function goNode(node) { setState(Object.assign({ tab: 'ai' }, put('tnode', state.pid, node))); }
+  /* Bring a step of the page into view (after render) and briefly mark it */
+  function reveal(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    var f = el.matches('button, [tabindex]') ? el : el.querySelector('button');
+    if (f) f.focus({ preventScroll: true });
+    el.classList.add('is-flash');
+    setTimeout(function () { el.classList.remove('is-flash'); }, 1400);
+  }
+  function chatSet(patch) { setState({ chat: Object.assign({}, state.chat, patch) }); }
+  function setStatus(id, v) {
+    var p = patient(id);
+    setState(Object.assign({ statusOpen: false }, put('status', id, v)));
+    toast(state.view === 'patient' ? 'Triage status → ' + v : p.last + ', ' + p.first + ' → ' + v);
+  }
+  function setChatW(w) { setState({ chatW: Math.max(CHAT_W.min, Math.min(CHAT_W.max, Math.round(w))) }); }
 
   function download(text, name, mime) {
     try {
@@ -731,8 +912,43 @@
 
   var ACTIONS = {
     home: function () { setState({ view: 'list' }); },
-    back: function () { setState({ view: 'list' }); },
-    ptMore: function () { setState({ ptMore: !state.ptMore }); },
+    lookup: function () { setState({ view: 'lookup' }); var q = document.getElementById('lookup-q'); if (q) q.focus(); },
+    statusMenu: function () { setState({ statusOpen: !state.statusOpen }); },
+    setStatus: function (v) { setStatus(state.pid, v); var b = document.getElementById('status-btn'); if (b) b.focus(); },
+    applyAI: function () { setStatus(state.pid, patient(state.pid).ai.rec); },
+    whyToggle: function () { setState({ whyOpen: !state.whyOpen }); },
+    why: function (node) {
+      if (node !== 'decision') setState(put('tnode', state.pid, node));
+      reveal(node === 'decision' ? 'tree-decision' : node === 'ref' ? 'tree-ref' : node === 'path' ? 'tree-path' : 'tree-b-' + node);
+    },
+    openDoc: function (id) { setState({ tab: 'docs', docFilter: 'all', doc: id }); reveal('doc-btn-' + id); },
+    chatOpen: function () { setState({ chatOpen: true }); },
+    chatClose: function () { setState({ chatOpen: false }); var b = document.getElementById('chat-bubble'); if (b) b.focus(); },
+    chatReset: function () { setState({ chat: CHAT_START }); },
+    chatStep: function (s) {
+      if (s === '1') chatSet({ step: '1', path: 'set' });
+      else if (s === '2' && state.chat.step === '1') chatSet({ step: '2', fromSet: true });
+      else if (s === '3') chatSet({ step: '3', path: 'single', type: state.chat.type && state.chat.type !== 'Triage note' && state.chat.type !== 'Message to referring office' ? state.chat.type : 'Info request' });
+      else chatSet({ step: s });
+    },
+    chatType: function (t) { chatSet({ step: /^(Info request|Note to scheduling)$/.test(t) ? '3' : '4', path: 'single', type: t, picked: '', other: '' }); },
+    chatPick: function (n) { chatSet({ picked: n, other: '' }); },
+    chatDraftPicked: function () {
+      var m = /^Dr\. (\w+)$/.exec(state.chat.picked || '');
+      if (m && R.providers.indexOf(m[1]) >= 0) setState(put('addrs', state.pid, m[1]));
+      chatSet({ step: '4', path: 'single' });
+    },
+    chatDraftSet: function () { chatSet({ step: '4', path: 'set' }); },
+    chatAdd: function (id) {
+      var p = patient(state.pid), m = chatModel(p, treeModel(p), commsModel(p, treeModel(p))), checks = {};
+      m.items.forEach(function (x) { checks[x.id] = m.drafts.some(function (d) { return d.id === x.id; }) || x.id === id; });
+      chatSet({ step: '4', path: 'set', checks: checks });
+    },
+    chatOpenDraft: function (id) { setState(Object.assign({ tab: 'outputs', editing: false }, put('pick', state.pid, id))); },
+    chatWhy: function () { setState({ tab: 'ai', whyOpen: true }); reveal('rec-h'); },
+    chatChange: function () { setState({ tab: 'ai', showNA: true }); reveal('na-list'); },
+    chatNotConnected: function () { toast(NOT_IN_POC.ask); },
+    chatSend: function () { if (state.chatMsg.trim()) setState({ chatMsg: '' }); toast(NOT_IN_POC.ask); },
     colMenu: function () { setState({ colMenu: !state.colMenu }); },
     colReset: function () { setState({ hideCols: {} }); },
     open: function (id) { openPatient(id); },
@@ -744,12 +960,10 @@
       var rows = viewRows(), i = rows.map(function (r) { return r.id; }).indexOf(state.pid);
       if (i > 0) openPatient(rows[i - 1].id, state.tab);
     },
-    send: function (id) { var p = patient(id); setState(put('status', id, 'Sent to Scheduling')); toast(p.last + ', ' + p.first + ' → Sent to Scheduling'); },
     clearSel: function () { setState({ sel: {} }); },
     clearRecv: function () { setState({ recvOn: '' }); },
     exportOpen: function () { setState({ exp: true, scope: 'view' }); var c = document.getElementById('exp-close'); if (c) c.focus(); },
     exportOptions: function () { setState({ exp: true, scope: 'sel' }); var c = document.getElementById('exp-close'); if (c) c.focus(); },
-    quickView: function () { exportCsv(viewRows(), 'view'); },
     quickSel: function () { exportCsv(allRows().filter(function (r) { return state.sel[r.id]; }), 'selected'); },
     expClose: function () { setState({ exp: false }); },
     expBackdrop: function (arg, ev) { if (ev.target === ev.currentTarget) setState({ exp: false }); },
@@ -760,19 +974,17 @@
     expDownload: function () { var rows = exportRows(), scope = state.scope; setState({ exp: false }); exportCsv(rows, scope); },
     tab: function (t) { setState({ tab: t, editing: false }); },
     node: function (id) { setState(put('tnode', state.pid, id)); },
-    goNode: goNode,
     toggleNA: function () { setState({ showNA: !state.showNA }); },
-    draftMsg: function () { setState(Object.assign({ tab: 'outputs', editing: false }, put('pick', state.pid, 'ref'))); },
     docFilter: function (k) { setState({ docFilter: k }); },
     docToggle: function (id) { setState({ doc: state.doc === id ? '' : id }); },
-    labRow: function (i) { setState({ labOpen: state.labOpen === i ? '' : i }); },
-    tipToggle: function () { setState({ tipPinned: !state.tipPinned }); },
+    labRow: function (i) { setState({ labSel: i }); },
     pick: function (id) { setState(Object.assign({ editing: false }, put('pick', state.pid, id))); },
     toggleEdit: function () { setState({ editing: !state.editing }); },
     resetDraft: function (key) { var ed = Object.assign({}, state.edits); delete ed[key]; setState({ edits: ed, editing: false }); },
     copyDraft: function (id) {
       var p = patient(state.pid), oc = commsModel(p, treeModel(p)), o = oc.outs.filter(function (x) { return x.id === id; })[0];
       copyText(o.text, o.edited ? X.textToHtml(o.text) : X.toHtml(o)).then(function (ok) {
+        if (ok) setState(put('copied', o.key, true));
         toast(ok ? 'Copied “' + o.label + '” — paste into ' + o.dest : 'Clipboard blocked by the browser');
       });
     },
@@ -782,19 +994,19 @@
   var INPUTS = {
     q: function (v) { setState(state.view === 'patient' ? { q: v, view: 'list' } : { q: v }); },
     stage: function (v) { setState({ stage: v }); },
+    lookupQ: function (v) { setState({ lookupQ: v }); },
     recvOn: function (v) { setState({ recvOn: v }); },
     urgOnly: function (v, el) { setState({ urgOnly: el.checked }); },
     sel: function (v, el, id) { setState(put('sel', id, el.checked)); },
-    selAll: function (v, el) {
-      var o = {};
-      if (el.checked) viewRows().forEach(function (r) { o[r.id] = true; });
+    selAll: function (v, el, group) {
+      var o = Object.assign({}, state.sel);
+      viewRows().filter(function (r) { return group === 'est' ? r.est : !r.est; }).forEach(function (r) { if (el.checked) o[r.id] = true; else delete o[r.id]; });
       setState({ sel: o });
     },
-    status: function (v, el, id) {
-      var p = patient(id);
-      setState(put('status', id, v));
-      toast(state.view === 'patient' ? 'Triage status → ' + v : p.last + ', ' + p.first + ' → ' + v);
-    },
+    status: function (v, el, id) { setStatus(id, v); },
+    chatCheck: function (v, el, id) { var o = Object.assign({}, state.chat.checks); o[id] = el.checked; chatSet({ checks: o }); },
+    chatOther: function (v) { chatSet({ other: v, picked: v.trim() }); },
+    chatMsg: function (v) { state.chatMsg = v; },
     pick: function (v) { setState(Object.assign({ editing: false }, put('pick', state.pid, v))); },
     addr: function (v) { setState(put('addrs', state.pid, v)); },
     edit: function (v, el, key) { setState(put('edits', key, v)); },
@@ -805,6 +1017,7 @@
 
   document.addEventListener('click', function (ev) {
     if (state.colMenu && !(ev.target.closest && ev.target.closest('.colpick'))) setState({ colMenu: false });
+    if (state.statusOpen && !(ev.target.closest && ev.target.closest('.status'))) setState({ statusOpen: false });
   });
   root.addEventListener('click', function (ev) {
     var el = ev.target.closest('[data-act]');
@@ -820,18 +1033,39 @@
     INPUTS[name](el.value, el, el.getAttribute('data-arg'));
   }
   root.addEventListener('input', onInput);
+
+  /* Copilot panel resizer: drag, arrow keys, double-click to reset */
+  root.addEventListener('pointerdown', function (ev) {
+    var h = ev.target.closest && ev.target.closest('.resizer');
+    if (!h) return;
+    var panel = h.parentNode, x0 = ev.clientX, w0 = panel.offsetWidth;
+    ev.preventDefault();
+    h.setPointerCapture(ev.pointerId);
+    function move(m) { panel.style.width = Math.max(CHAT_W.min, Math.min(CHAT_W.max, w0 - (m.clientX - x0))) + 'px'; }
+    function up() { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); setChatW(panel.offsetWidth); }
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  });
+  root.addEventListener('dblclick', function (ev) { if (ev.target.closest && ev.target.closest('.resizer')) setChatW(CHAT_W.def); });
+  root.addEventListener('keydown', function (ev) {
+    if (!(ev.target.classList && ev.target.classList.contains('resizer'))) return;
+    var step = ev.shiftKey ? 48 : 16;
+    if (ev.key === 'ArrowLeft') { ev.preventDefault(); setChatW(state.chatW + step); }
+    else if (ev.key === 'ArrowRight') { ev.preventDefault(); setChatW(state.chatW - step); }
+    else if (ev.key === 'Home') { ev.preventDefault(); setChatW(CHAT_W.max); }
+    else if (ev.key === 'End') { ev.preventDefault(); setChatW(CHAT_W.min); }
+  });
   root.addEventListener('change', onInput);
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape') return;
-    if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.tip')) document.activeElement.blur();
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.ref-info')) { document.activeElement.blur(); return; }
     if (state.colMenu) { setState({ colMenu: false }); var b = document.getElementById('colpick-btn'); if (b) b.focus(); }
+    else if (state.statusOpen) { setState({ statusOpen: false }); var s = document.getElementById('status-btn'); if (s) s.focus(); }
     else if (state.exp) setState({ exp: false });
-    else if (state.tipPinned) setState({ tipPinned: false });
     else if (state.editing) setState({ editing: false });
   });
 
   /* ================= routing: #/  ·  #/patient/<id>/<tab> ================= */
-  function hashFor() { return state.view === 'patient' ? '#/patient/' + state.pid + '/' + state.tab : '#/'; }
+  function hashFor() { return state.view === 'patient' ? '#/patient/' + state.pid + '/' + state.tab : state.view === 'lookup' ? '#/lookup' : '#/'; }
   var routing = false;
   function syncHash(push) {
     if (location.hash === hashFor()) return;
@@ -843,7 +1077,7 @@
     if (m && D.PATIENTS.some(function (p) { return p.id === m[1]; })) {
       var tab = TABS.some(function (t) { return t[0] === m[2]; }) ? m[2] : 'ai';
       if (state.view !== 'patient' || state.pid !== m[1]) openPatient(m[1], tab); else setState({ tab: tab });
-    } else setState({ view: 'list' });
+    } else setState({ view: location.hash === '#/lookup' ? 'lookup' : 'list' });
     routing = false;
   }
   window.addEventListener('popstate', readHash);
