@@ -434,14 +434,15 @@ button.node:hover { border-color: var(--border-control); }
 .status__check { width: 16px; flex: none; display: inline-flex; }
 
 /* AI suggestion card */
-.sugg { padding: 18px var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
+.sugg { padding: var(--s5) var(--s6); display: flex; flex-direction: column; gap: var(--s4); }
 .sugg__top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
-.sugg__pill { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: var(--r-pill); background: var(--ai-bg); color: var(--cat-action); font-size: var(--fs-body); }
+.sugg__pill { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px var(--s4); border-radius: var(--r-pill); background: var(--ai-bg); color: var(--cat-action); font-size: 15px; line-height: 22px; }
 .sugg__apply { border-radius: var(--r-pill); background: var(--surface); border-color: var(--border-control); color: var(--text); }
 .sugg__apply:hover { background: var(--secondary); }
-.sugg__head { display: flex; flex-direction: column; gap: var(--s1); }
-.sugg__title { font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
-.sugg__summary { font-size: 15px; line-height: 22px; max-width: 1200px; }
+.sugg__head { display: flex; flex-direction: column; gap: 6px; }
+.sugg__title { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; letter-spacing: -0.01em; }
+.sugg__algo { font-size: var(--fs-body); line-height: var(--lh-body); color: var(--text-muted); }
+.sugg__summary { font-size: 20px; line-height: 30px; max-width: 1100px; }
 .disc { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--control); padding: 0 14px 0 var(--s2); border: 1px solid #C9CCD4; border-radius: var(--r); background: var(--surface); color: var(--text); font-size: var(--fs-body); font-weight: 600; text-align: left; }
 .disc:hover { background: var(--workspace); border-color: var(--border-control); }
 .disc--plain { border: 0; padding-left: 0; background: transparent; }
