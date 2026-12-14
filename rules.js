@@ -153,5 +153,5 @@ window.HT_RULES = (function () {
   /* Short label for the consult list ("MD triage", "F2F · urgent", …) */
   function shortLabel(p) { return FACTS[p.id] ? evaluate(p).short : p.ai.short; }
 
-  return { evaluate: evaluate, trendOf: trendOf, providerOptions: providerOptions, shortLabel: shortLabel, isExternal: ext };
+  return { evaluate: evaluate, trendOf: trendOf, providerOptions: providerOptions, providers: PROVIDERS, shortLabel: shortLabel, isExternal: ext };
 })();
