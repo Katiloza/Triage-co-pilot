@@ -18,7 +18,7 @@
   var state = {
     view: 'list', pid: D.PATIENTS[0].id, tab: 'ai',
     // list
-    q: '', lookupQ: '', stage: 'All', recvFrom: '', recvTo: '', recvOpen: false, calMonth: '', calFocus: '', calPick: '', calStart: '', urgOnly: false, sel: {}, hideCols: {}, colMenu: false,
+    q: '', lookupQ: '', stage: 'All', recvFrom: '', recvTo: '', recvOpen: false, calMonth: '', calFocus: '', calPick: '', calStart: '', urgOnly: false, ptType: 'all', fMenu: '', sel: {}, hideCols: {}, colMenu: false,
     // triage work (in memory only)
     status: {}, dec: {},
     // patient header: triage status menu
@@ -227,13 +227,10 @@
   function rail() {
     var onList = state.view === 'list', onLookup = state.view === 'lookup';
     return '<nav class="rail" aria-label="Main">' +
-      '<span class="rail__mark" aria-hidden="true">HT</span>' +
       '<button type="button" class="rail__item' + (onLookup ? '' : ' is-active') + '" ' + act('home') + (onList ? ' aria-current="page"' : '') + ' aria-label="Home: triage requests" data-tip="Home · Triage Requests">' + ICON.home + '</button>' +
       '<button type="button" class="rail__item rail__item--soon" ' + act('notInPoc', 'dashboard') + ' aria-disabled="true" aria-label="Dashboard, coming soon" data-tip="Dashboard · coming soon">' + ICON.dashboard + '<span class="rail__soon" aria-hidden="true"></span></button>' +
       '<button type="button" class="rail__item" ' + act('exportOpen') + ' aria-label="Export to CSV" data-tip="Export to CSV">' + ICON.download + '</button>' +
-      '<button type="button" class="rail__item' + (onLookup ? ' is-active' : '') + '" ' + act('lookup') + (onLookup ? ' aria-current="page"' : '') + ' aria-label="Patient lookup" data-tip="Patient lookup">' + ICON.search + '</button>' +
-      '<span class="grow"></span>' +
-      '<span class="rail__avatar" role="img" aria-label="Signed in as triage RN">RN</span></nav>';
+      '<button type="button" class="rail__item' + (onLookup ? ' is-active' : '') + '" ' + act('lookup') + (onLookup ? ' aria-current="page"' : '') + ' aria-label="Patient lookup" data-tip="Patient lookup">' + ICON.search + '</button></nav>';
   }
   function searchBox() {
     return '<label class="sr" for="q">Patient lookup</label>' +
@@ -273,8 +270,8 @@
 
     var filters = '<div class="filters" role="group" aria-label="Filter consults"><span class="t-label">Filter by</span><div class="row g-3">' +
       datePicker(all) +
-      '<span class="filter-f"><label class="t-label" for="stage-f">Stage</label><select id="stage-f" class="select select--sm' + (state.stage !== 'All' ? ' is-set' : '') + '" data-input="stage">' +
-      each(stages, function (g) { return '<option value="' + e(g.k) + '"' + (state.stage === g.k ? ' selected' : '') + '>' + e(g.label) + ' (' + g.n + ')</option>'; }) + '</select></span>' +
+      filterSelect('pt', 'Patients', PT_TYPES.map(function (x) { return [x[0], x[1] + ' (' + (x[0] === 'all' ? rows.length : x[0] === 'new' ? table.length : est.length) + ')']; }), state.ptType, 'all') +
+      filterSelect('stage', 'Stage', stages.map(function (g) { return [g.k, g.label + ' (' + g.n + ')']; }), state.stage, 'All') +
       colPicker() +
       '<label class="check"><input type="checkbox" id="urg-only" data-input="urgOnly"' + (state.urgOnly ? ' checked' : '') + '>Urgent only</label></div></div>';
 
@@ -299,11 +296,39 @@
         }) +
         '</tbody></table></div>' + when(!list.length, '<p class="t-small muted p-4">' + e(empty) + '</p>');
     }
-    var tableHtml = consultTable(table, 'new', 'Triage requests', 'No triage requests match these filters.');
-    var estHtml = '<section class="card" aria-labelledby="est-h"><div class="card__head"><h2 id="est-h" class="t-heading">Established hematology patients</h2><span class="t-meta">Seen in Hematology within 3 years — no triage needed, route straight to scheduling.</span></div>' +
-      consultTable(est, 'est', 'Established patients', 'None in this view.') + '</section>';
+    var showNew = state.ptType !== 'est', showEst = state.ptType !== 'new';
+    var newHtml = !showNew ? '' : '<section class="card" aria-labelledby="new-h"><div class="card__head"><div class="head-title"><h2 id="new-h" class="t-heading">New patients</h2>' + headTip('new', 'New patients', 'Not seen in Hematology within 3 years — needs triage.') + '</div></div>' +
+      toolbar + consultTable(table, 'new', 'New patients', 'No new patients match these filters.') + '</section>';
+    var estHtml = !showEst ? '' : '<section class="card" aria-labelledby="est-h"><div class="card__head"><div class="head-title"><h2 id="est-h" class="t-heading">Established patients</h2>' + headTip('est', 'Established patients', 'Seen in Hematology within 3 years — no triage needed, route straight to scheduling.') + '</div></div>' +
+      (showNew ? '' : toolbar) + consultTable(est, 'est', 'Established patients', 'None in this view.') + '</section>';
 
-    return header + '<main class="page" id="main">' + filters + '<section class="card" aria-label="Triage requests table">' + toolbar + tableHtml + '</section>' + estHtml + '</main>';
+    return header + '<main class="page" id="main">' + filters + newHtml + estHtml + '</main>';
+  }
+
+  var PT_TYPES = [['all', 'All patients'], ['new', 'New'], ['est', 'Established']];
+
+  /* Filter dropdown styled like the other filter controls: a button that opens a listbox.
+     opts: [[value, label]]; the arrow keys move between options, Enter or a click picks one. */
+  var FSEL_KEYS = { pt: 'ptType', stage: 'stage' };
+  function filterSelect(key, label, opts, value, def) {
+    var open = state.fMenu === key, cur = opts.filter(function (o) { return o[0] === value; })[0] || opts[0];
+    return '<span class="filter-f fsel"><span id="fsel-' + key + '-lab" class="t-label">' + e(label) + '</span>' +
+      '<button type="button" id="fsel-' + key + '" class="select select--sm fsel__btn' + (value !== def ? ' is-set' : '') + '" ' + act('fMenu', key) +
+      ' aria-haspopup="listbox" aria-expanded="' + open + '" aria-labelledby="fsel-' + key + '-lab fsel-' + key + '"' + (open ? ' aria-controls="fsel-' + key + '-menu"' : '') + '>' +
+      '<span class="fsel__val">' + e(cur[1]) + '</span>' + ICON.chevron + '</button>' +
+      when(open, '<div id="fsel-' + key + '-menu" class="fsel__menu" role="listbox" aria-labelledby="fsel-' + key + '-lab">' +
+        each(opts, function (o, i) {
+          var sel = o[0] === cur[0];
+          return '<button type="button" id="fopt-' + key + '-' + i + '" class="fsel__opt' + (sel ? ' is-current' : '') + '" role="option" aria-selected="' + sel + '" tabindex="' + (sel ? '0' : '-1') + '" ' + act('fPick', key + '|' + o[0]) + '>' +
+            '<span class="fsel__check" aria-hidden="true">' + (sel ? ICON.check : '') + '</span>' + e(o[1]) + '</button>';
+        }) + '</div>') + '</span>';
+  }
+  function closeFMenu(key) { setState({ fMenu: '' }); var b = document.getElementById('fsel-' + key); if (b) b.focus(); }
+
+  /* Info icon beside a table heading; the description shows on hover or keyboard focus */
+  function headTip(id, title, text) {
+    return '<span class="head-tip"><button type="button" class="head-tip__btn" aria-label="About ' + e(title.toLowerCase()) + '" aria-describedby="tip-' + id + '">' + ICON.info + '</button>' +
+      '<span id="tip-' + id + '" role="tooltip" class="head-tip__pop">' + e(text) + '</span></span>';
   }
 
   /* ---------- Received date picker: quick ranges + month grid with referral dots ---------- */
@@ -1051,7 +1076,17 @@
     chatChange: function () { setState({ tab: 'ai', showNA: true }); reveal('na-list'); },
     chatNotConnected: function () { toast(NOT_IN_POC.ask); },
     chatSend: function () { if (state.chatMsg.trim()) setState({ chatMsg: '' }); toast(NOT_IN_POC.ask); },
-    colMenu: function () { setState({ colMenu: !state.colMenu }); },
+    colMenu: function () { setState({ colMenu: !state.colMenu, fMenu: '', recvOpen: false }); },
+    fMenu: function (key) {
+      if (state.fMenu === key) { setState({ fMenu: '' }); return; }
+      setState({ fMenu: key, colMenu: false, recvOpen: false });
+      var o = document.querySelector('#fsel-' + key + '-menu .is-current'); if (o) o.focus();
+    },
+    fPick: function (arg) {
+      var i = arg.indexOf('|'), key = arg.slice(0, i), patch = {};
+      patch[FSEL_KEYS[key]] = arg.slice(i + 1);
+      setState(patch); closeFMenu(key);
+    },
     colReset: function () { setState({ hideCols: {} }); },
     open: function (id) { openPatient(id); },
     next: function () {
@@ -1066,7 +1101,7 @@
     recvMenu: function () {
       if (state.recvOpen) { setState({ recvOpen: false, calPick: '' }); return; }
       var f = state.recvTo || D.TODAY_ISO;
-      setState({ recvOpen: true, calPick: '', calMonth: f.slice(0, 7), calFocus: f, colMenu: false });
+      setState({ recvOpen: true, calPick: '', calMonth: f.slice(0, 7), calFocus: f, colMenu: false, fMenu: '' });
       focusDay(f);
     },
     recvQuick: function (k) {
@@ -1130,6 +1165,7 @@
     q: function (v) { setState(state.view === 'patient' ? { q: v, view: 'list' } : { q: v }); },
     stage: function (v) { setState({ stage: v }); },
     lookupQ: function (v) { setState({ lookupQ: v }); },
+    ptType: function (v) { setState({ ptType: v }); },
     urgOnly: function (v, el) { setState({ urgOnly: el.checked }); },
     sel: function (v, el, id) { setState(put('sel', id, el.checked)); },
     selAll: function (v, el, group) {
@@ -1150,6 +1186,7 @@
 
   document.addEventListener('click', function (ev) {
     if (state.colMenu && !(ev.target.closest && ev.target.closest('.colpick'))) setState({ colMenu: false });
+    if (state.fMenu && !(ev.target.closest && ev.target.closest('.fsel'))) setState({ fMenu: '' });
     if (state.recvOpen && !(ev.target.closest && ev.target.closest('.datepick'))) setState({ recvOpen: false, calPick: '', calStart: '' });
     if (state.statusOpen && !(ev.target.closest && ev.target.closest('.status'))) setState({ statusOpen: false });
   });
@@ -1196,6 +1233,21 @@
   });
   root.addEventListener('mouseover', function (ev) { previewRange(ev.target); });
   root.addEventListener('focusin', function (ev) { previewRange(ev.target); });
+  /* Filter dropdown options: arrows, Home and End move focus; Tab closes the list */
+  root.addEventListener('keydown', function (ev) {
+    var o = ev.target.closest && ev.target.closest('.fsel__opt');
+    if (!o) return;
+    if (ev.key === 'Tab') { ev.preventDefault(); closeFMenu(state.fMenu); return; }
+    var list = Array.prototype.slice.call(o.parentNode.querySelectorAll('.fsel__opt')), i = list.indexOf(o), to = -1;
+    if (ev.key === 'ArrowDown') to = Math.min(i + 1, list.length - 1);
+    else if (ev.key === 'ArrowUp') to = Math.max(i - 1, 0);
+    else if (ev.key === 'Home') to = 0;
+    else if (ev.key === 'End') to = list.length - 1;
+    if (to < 0) return;
+    ev.preventDefault();
+    list.forEach(function (x, j) { x.tabIndex = j === to ? 0 : -1; });
+    list[to].focus();
+  });
   /* Calendar grid: arrows move by day/week, Home/End to week edges, Page Up/Down by month */
   root.addEventListener('keydown', function (ev) {
     var b = ev.target.closest && ev.target.closest('.cal-day');
@@ -1216,8 +1268,9 @@
   root.addEventListener('change', onInput);
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape') return;
-    if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.ref-info')) { document.activeElement.blur(); return; }
-    if (state.recvOpen) { setState({ recvOpen: false, calPick: '', calStart: '' }); var rb = document.getElementById('recv-btn'); if (rb) rb.focus(); }
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.ref-info, .head-tip')) { document.activeElement.blur(); return; }
+    if (state.fMenu) closeFMenu(state.fMenu);
+    else if (state.recvOpen) { setState({ recvOpen: false, calPick: '', calStart: '' }); var rb = document.getElementById('recv-btn'); if (rb) rb.focus(); }
     else if (state.colMenu) { setState({ colMenu: false }); var b = document.getElementById('colpick-btn'); if (b) b.focus(); }
     else if (state.statusOpen) { setState({ statusOpen: false }); var s = document.getElementById('status-btn'); if (s) s.focus(); }
     else if (state.exp) setState({ exp: false });
