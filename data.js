@@ -3,15 +3,15 @@
 window.HT_DATA = (function () {
   var TODAY = "Thu, Dec 3, 2026";
   var TODAY_ISO = "2026-12-03";
-  var STAGES = ["Received","Awaiting / Pending","Sent to scheduling","Scheduled","Declined","Canceled"];
+  var STAGES = ["Received","Awaiting / Pending","Accepted","Declined","Canceled"];
   /* Triage statuses, same list as the Excel tracker, each mapped to a stage */
   var STATUSES = [
     ["RN Received","Received"],
     ["Awaiting Triager Response","Awaiting / Pending"],
     ["Pending eConsult Order","Awaiting / Pending"],
-    ["Sent to Scheduling","Sent to scheduling"],
-    ["Appointment Scheduled/ Follow-up Needed","Scheduled"],
-    ["Appointment Scheduled/ Complete","Scheduled"],
+    ["Sent to Scheduling","Accepted"],
+    ["Appointment Scheduled/ Follow-up Needed","Accepted"],
+    ["Appointment Scheduled/ Complete","Accepted"],
     ["Declined- Rerouted","Declined"],
     ["Declined- External Referral","Declined"],
     ["Declined- RN Triager","Declined"],

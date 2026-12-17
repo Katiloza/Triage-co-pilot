@@ -18,7 +18,7 @@
   var state = {
     view: 'list', pid: D.PATIENTS[0].id, tab: 'ai',
     // list
-    q: '', lookupQ: '', stage: 'All', recvOn: '', urgOnly: false, sel: {}, hideCols: {}, colMenu: false,
+    q: '', lookupQ: '', stage: 'All', recvFrom: '', recvTo: '', recvOpen: false, calMonth: '', calFocus: '', calPick: '', calStart: '', urgOnly: false, sel: {}, hideCols: {}, colMenu: false,
     // triage work (in memory only)
     status: {}, dec: {},
     // patient header: triage status menu
@@ -84,7 +84,7 @@
   }
   function allRows() { return D.PATIENTS.map(rowOf); }
   // Received date: one day picked on the calendar; empty shows every date.
-  function recvMatch(iso) { return !state.recvOn || iso === state.recvOn; }
+  function recvMatch(iso) { return !state.recvFrom || (iso >= state.recvFrom && iso <= state.recvTo); }
   function filteredRows(withStage) {
     var q = state.q.trim().toLowerCase();
     return allRows().filter(function (r) {
@@ -186,7 +186,6 @@
 
   /* ================= shared fragments ================= */
   /* Stage → badge palette (pill). Color always pairs with the status label. */
-  var STAGE_BADGE = { 'Received': 'neutral', 'Awaiting / Pending': 'warning', 'Sent to scheduling': 'info', 'Scheduled': 'success', 'Declined': 'danger', 'Canceled': 'dashed' };
   var ICON = {
     home: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 9 10 3.5 16.5 9v7a1 1 0 0 1-1 1H12v-4.5H8V17H4.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     inbox: '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 11.5V15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5M3 11.5 5 4.5h10l2 7M3 11.5h4l1 2h4l1-2h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
@@ -208,18 +207,18 @@
   };
 
   function badge(kind, text) { return '<span class="badge badge--' + kind + '">' + text + '</span>'; }
-  function stageBadge(r) { return badge(STAGE_BADGE[r.stage], e(r.status)); }
+  /* List views show triage status as plain text; it is changed on the patient page */
+  function statusText(r) { return '<td>' + e(r.status) + '</td>'; }
   function aiBadge(text) { return badge('ai', '✦ ' + e(text)); }
-
-  function statusSelect(id, current, rec, cls, label, withLabel) {
-    return when(withLabel !== false, '<label class="sr" for="' + id + '">' + e(label) + '</label>') +
-      '<select id="' + id + '" class="select ' + cls + '" data-input="status" data-arg="' + e(id.replace(/^st-|^pt-status-/, '')) + '">' +
-      each(D.STAGES, function (g) {
-        return '<optgroup label="' + e(g) + '">' + each(D.STATUSES.filter(function (s) { return s[1] === g; }), function (s) {
-          return '<option value="' + e(s[0]) + '"' + (s[0] === current ? ' selected' : '') + '>' + e(s[0]) + (s[0] === rec ? '  ★ AI recommended' : '') + '</option>';
-        }) + '</optgroup>';
-      }) + '</select>';
+  /* List views show the AI decision as one of three outcomes; a pending eConsult order counts as pending */
+  var AI_CAT = { f2f: ['success', 'Accept'], econ: ['warning', 'Pending'], md: ['warning', 'Pending'], delay: ['warning', 'Pending'], decline: ['danger', 'Decline'] };
+  /* MRN as a click-to-copy button: copies only the number, shows a check briefly */
+  function mrnCopy(mrn, prefix, cls) {
+    return '<button type="button" class="mrn-copy' + (cls ? ' ' + cls : '') + '" ' + act('copyMrn', mrn) + ' aria-label="Copy MRN ' + e(mrn) + '" title="Copy MRN">' + e((prefix || '') + mrn) +
+      (state.mrnCopied === mrn ? ICON.check : ICON.copy) + '</button>';
   }
+  function aiCat(d) { return AI_CAT[d] || AI_CAT.md; }
+  function aiDecision(r) { var c = aiCat(r.aiD); return badge(c[0], '✦ ' + c[1]); }
 
   function hlText(d) { return e(d.pre) + ' <mark class="hl">' + e(d.hl) + '</mark> ' + e(d.post); }
   function isDelay(act) { return /^(Delay|Defer)/.test(act); }
@@ -229,7 +228,7 @@
     var onList = state.view === 'list', onLookup = state.view === 'lookup';
     return '<nav class="rail" aria-label="Main">' +
       '<span class="rail__mark" aria-hidden="true">HT</span>' +
-      '<button type="button" class="rail__item' + (onLookup ? '' : ' is-active') + '" ' + act('home') + (onList ? ' aria-current="page"' : '') + ' aria-label="Home: new consults" data-tip="Home · New consults">' + ICON.home + '</button>' +
+      '<button type="button" class="rail__item' + (onLookup ? '' : ' is-active') + '" ' + act('home') + (onList ? ' aria-current="page"' : '') + ' aria-label="Home: triage requests" data-tip="Home · Triage Requests">' + ICON.home + '</button>' +
       '<button type="button" class="rail__item rail__item--soon" ' + act('notInPoc', 'dashboard') + ' aria-disabled="true" aria-label="Dashboard, coming soon" data-tip="Dashboard · coming soon">' + ICON.dashboard + '<span class="rail__soon" aria-hidden="true"></span></button>' +
       '<button type="button" class="rail__item" ' + act('exportOpen') + ' aria-label="Export to CSV" data-tip="Export to CSV">' + ICON.download + '</button>' +
       '<button type="button" class="rail__item' + (onLookup ? ' is-active' : '') + '" ' + act('lookup') + (onLookup ? ' aria-current="page"' : '') + ' aria-label="Patient lookup" data-tip="Patient lookup">' + ICON.search + '</button>' +
@@ -252,11 +251,11 @@
       ? '<p class="lookup-empty t-small muted">Search by patient name or MRN to see results.</p>'
       : !hits.length
         ? '<p class="lookup-empty t-small muted">No patients match “' + e(state.lookupQ.trim()) + '”.</p>'
-        : '<div class="table-wrap"><table class="consults lookup-table" aria-label="Lookup results"><thead><tr><th>Patient</th><th>MRN</th><th>Indication</th><th>Referring MD</th><th>Received</th><th>AI decision</th><th>Triage status</th></tr></thead><tbody>' +
+        : '<div class="table-wrap"><table class="consults lookup-table" aria-label="Lookup results"><thead><tr><th>Triage status</th><th>Patient</th><th>MRN</th><th>Indication</th><th>Referring MD</th><th>Received</th><th>AI decision</th></tr></thead><tbody>' +
           each(hits, function (r) {
-            return '<tr><td><button type="button" class="link name-btn" ' + act('open', r.id) + '>' + e(r.name) + '</button>' + when(r.est, '<div class="t-meta">Established patient</div>') + '</td>' +
-              '<td class="nowrap">' + e(r.mrn) + '</td><td class="strong">' + e(r.ind) + '</td><td>' + e(r.refMd) + '</td><td class="nowrap">' + recvShort(r.recv) + '</td>' +
-              '<td>' + aiBadge(r.aiShort) + '</td><td>' + stageBadge(r) + '</td></tr>';
+            return '<tr data-row="' + r.id + '">' + statusText(r) + '<td><button type="button" class="link name-btn" ' + act('open', r.id) + '>' + e(r.name) + '</button>' + when(r.est, '<div class="t-meta">Established patient</div>') + '</td>' +
+              '<td class="nowrap">' + mrnCopy(r.mrn, '', 'mrn-copy--cell') + '</td><td class="strong">' + e(r.ind) + '</td><td>' + e(r.refMd) + '</td><td class="nowrap">' + recvShort(r.recv) + '</td>' +
+              '<td>' + aiDecision(r) + '</td></tr>';
           }) + '</tbody></table></div>';
     return header + '<main class="page" id="main">' + search +
       '<section class="card" aria-labelledby="lookup-h"><div class="card__head"><h2 id="lookup-h" class="t-heading">Results</h2>' + when(q, '<span class="t-meta" role="status">' + hits.length + ' found</span>') + '</div>' + results + '</section></main>';
@@ -269,15 +268,13 @@
     var selN = all.filter(function (r) { return state.sel[r.id]; }).length;
     var stages = [{ k: 'All', label: 'All stages', n: base.length }].concat(D.STAGES.map(function (k) { return { k: k, label: k, n: base.filter(function (r) { return r.stage === k; }).length }; }));
 
-    var header = '<header class="ws-header"><div class="ws-header__title"><h1 class="t-title">New consults</h1><span class="t-meta">' + e(D.TODAY) + ' · ' + all.filter(function (r) { return r.open; }).length + ' open · urgent first</span></div>' +
+    var header = '<header class="ws-header"><div class="ws-header__title"><h1 class="t-display">Triage Requests</h1></div>' +
       '<div class="ws-header__actions">' + searchBox() + '</div></header>';
 
-    var dates = all.map(function (r) { return r.recv; }).sort();
     var filters = '<div class="filters" role="group" aria-label="Filter consults"><span class="t-label">Filter by</span><div class="row g-3">' +
+      datePicker(all) +
       '<span class="filter-f"><label class="t-label" for="stage-f">Stage</label><select id="stage-f" class="select select--sm' + (state.stage !== 'All' ? ' is-set' : '') + '" data-input="stage">' +
       each(stages, function (g) { return '<option value="' + e(g.k) + '"' + (state.stage === g.k ? ' selected' : '') + '>' + e(g.label) + ' (' + g.n + ')</option>'; }) + '</select></span>' +
-      '<span class="filter-f"><label class="t-label" for="recv-on">Received</label><input id="recv-on" class="input input--sm' + (state.recvOn ? ' is-set' : '') + '" type="date" data-input="recvOn" min="' + dates[0] + '" max="' + D.TODAY_ISO + '" value="' + e(state.recvOn) + '">' +
-      when(state.recvOn, '<button type="button" class="btn btn--tertiary btn--sm" ' + act('clearRecv') + '>Clear date</button>') + '</span>' +
       colPicker() +
       '<label class="check"><input type="checkbox" id="urg-only" data-input="urgOnly"' + (state.urgOnly ? ' checked' : '') + '>Urgent only</label></div></div>';
 
@@ -295,33 +292,131 @@
         each(cols, function (c) { return '<th' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + e(c.label) + '</th>'; }) +
         '</tr></thead><tbody>' +
         each(list, function (r) {
-          return '<tr' + (state.sel[r.id] ? ' class="is-selected"' : '') + '>' +
-            '<td><input type="checkbox" id="sel-' + r.id + '" data-input="sel" data-arg="' + r.id + '"' + (state.sel[r.id] ? ' checked' : '') + ' aria-label="Select ' + e(r.name) + '"></td>' +
+          return '<tr data-row="' + r.id + '"' + (state.sel[r.id] ? ' class="is-selected"' : '') + '>' +
+            '<td class="cell-check"><input type="checkbox" id="sel-' + r.id + '" data-input="sel" data-arg="' + r.id + '"' + (state.sel[r.id] ? ' checked' : '') + ' aria-label="Select ' + e(r.name) + '"></td>' +
             each(cols, function (c) { return c.td(r); }) +
             '</tr>';
         }) +
         '</tbody></table></div>' + when(!list.length, '<p class="t-small muted p-4">' + e(empty) + '</p>');
     }
-    var tableHtml = consultTable(table, 'new', 'New consults', 'No new consults match these filters.');
+    var tableHtml = consultTable(table, 'new', 'Triage requests', 'No triage requests match these filters.');
     var estHtml = '<section class="card" aria-labelledby="est-h"><div class="card__head"><h2 id="est-h" class="t-heading">Established hematology patients</h2><span class="t-meta">Seen in Hematology within 3 years — no triage needed, route straight to scheduling.</span></div>' +
       consultTable(est, 'est', 'Established patients', 'None in this view.') + '</section>';
 
-    return header + '<main class="page" id="main">' + filters + '<section class="card" aria-label="New consults table">' + toolbar + tableHtml + '</section>' + estHtml + '</main>';
+    return header + '<main class="page" id="main">' + filters + '<section class="card" aria-label="Triage requests table">' + toolbar + tableHtml + '</section>' + estHtml + '</main>';
   }
+
+  /* ---------- Received date picker: quick ranges + month grid with referral dots ---------- */
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var WEEKDAYS = [['Su', 'Sunday'], ['Mo', 'Monday'], ['Tu', 'Tuesday'], ['We', 'Wednesday'], ['Th', 'Thursday'], ['Fr', 'Friday'], ['Sa', 'Saturday']];
+  function isoDate(dt) { return dt.toISOString().slice(0, 10); }
+  function dayDate(iso) { return new Date(iso + 'T00:00:00Z'); }
+  function addDays(iso, n) { var d = dayDate(iso); d.setUTCDate(d.getUTCDate() + n); return isoDate(d); }
+  function addMonths(iso, n) {
+    var d = dayDate(iso), day = d.getUTCDate(), t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
+    var last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+    t.setUTCDate(Math.min(day, last)); return isoDate(t);
+  }
+  var YESTERDAY_ISO = addDays(D.TODAY_ISO, -1), WEEK_ISO = addDays(D.TODAY_ISO, -6);
+  /* Quick ranges: [key, label, from, to]. Custom range lets the user pick a start and an end day. */
+  var QUICK = [
+    ['all', 'All dates', '', ''],
+    ['today', 'Today · ' + recvShort(D.TODAY_ISO), D.TODAY_ISO, D.TODAY_ISO],
+    ['yest', 'Yesterday · ' + recvShort(YESTERDAY_ISO), YESTERDAY_ISO, YESTERDAY_ISO],
+    ['week', 'Last 7 days', WEEK_ISO, D.TODAY_ISO]
+  ];
+  function quickKey() {
+    for (var i = 0; i < QUICK.length; i++) if (QUICK[i][2] === state.recvFrom && QUICK[i][3] === state.recvTo) return QUICK[i][0];
+    return 'custom';
+  }
+  function recvLabel() {
+    var k = quickKey();
+    if (k !== 'custom') return QUICK.filter(function (q) { return q[0] === k; })[0][1];
+    return state.recvFrom === state.recvTo ? recvShort(state.recvFrom) : recvShort(state.recvFrom) + ' – ' + recvShort(state.recvTo);
+  }
+  function datePicker(rows) {
+    var open = state.recvOpen, label = recvLabel(), from = state.recvFrom, to = state.recvTo, pick = state.calPick;
+    var btn = '<span class="filter-f datepick"><span id="recv-lab" class="t-label">Received</span>' +
+      '<button type="button" id="recv-btn" class="select select--sm datepick__btn' + (from ? ' is-set' : '') + '" ' + act('recvMenu') + ' aria-haspopup="dialog" aria-expanded="' + open + '" aria-labelledby="recv-lab recv-btn">' +
+      ICON.calendar + '<span class="datepick__val">' + e(label) + '</span>' + ICON.chevron + '</button>';
+    if (!open) return btn + '</span>';
+
+    /* While picking an end day, only the chosen start is shown as selected */
+    var selFrom = pick === 'end' ? state.calStart : pick === 'start' ? '' : from, selTo = pick ? selFrom : to;
+    var byDay = {};
+    rows.forEach(function (r) { var o = byDay[r.recv] || (byDay[r.recv] = { n: 0, u: 0 }); o.n++; if (r.urgent) o.u++; });
+    var month = state.calMonth || (to || D.TODAY_ISO).slice(0, 7), first = month + '-01';
+    var start = addDays(first, -dayDate(first).getUTCDay()), m = dayDate(first).getUTCMonth();
+    var focus = state.calFocus && state.calFocus.slice(0, 7) === month ? state.calFocus : (D.TODAY_ISO.slice(0, 7) === month ? D.TODAY_ISO : first);
+    var weeks = [], d = start;
+    do { var wk = []; for (var i = 0; i < 7; i++) { wk.push(d); d = addDays(d, 1); } weeks.push(wk); } while (dayDate(d).getUTCMonth() === m);
+
+    var grid = '<table class="datepick__grid' + (pick === 'end' ? ' is-picking' : '') + '" role="grid" aria-labelledby="cal-h"' + when(pick, ' aria-describedby="cal-hint"') + ' data-start="' + e(state.calStart || '') + '"><thead><tr>' +
+      each(WEEKDAYS, function (w) { return '<th scope="col" abbr="' + w[1] + '">' + w[0] + '</th>'; }) + '</tr></thead><tbody>' +
+      each(weeks, function (wk) {
+        return '<tr>' + each(wk, function (iso) {
+          var dt = dayDate(iso), c = byDay[iso], out = dt.getUTCMonth() !== m, today = iso === D.TODAY_ISO;
+          var inRange = selFrom && iso >= selFrom && iso <= selTo, edge = inRange && (iso === selFrom || iso === selTo);
+          var cls = 'cal-day' + (out ? ' is-out' : '') + (today ? ' is-today' : '') + (edge ? ' is-sel' : inRange ? ' is-range' : '') +
+            (edge && selFrom !== selTo ? (iso === selFrom ? ' is-from' : ' is-to') : '');
+          var name = WEEKDAYS[dt.getUTCDay()][1] + ', ' + MONTHS[dt.getUTCMonth()] + ' ' + dt.getUTCDate() + ', ' + dt.getUTCFullYear() +
+            (today ? ', today' : '') + (c ? ', ' + c.n + ' new referral' + (c.n === 1 ? '' : 's') + (c.u ? ', ' + c.u + ' urgent' : '') : '');
+          return '<td role="gridcell" aria-selected="' + !!inRange + '"><button type="button" id="cal-' + iso + '" class="' + cls + '" ' +
+            act('calDay', iso) + ' tabindex="' + (iso === focus ? '0' : '-1') + '" aria-label="' + e(name) + '"' + (today ? ' aria-current="date"' : '') + '>' +
+            '<span>' + dt.getUTCDate() + '</span><span class="cal-day__dots" aria-hidden="true">' + when(c, '<i class="dot dot--new"></i>') + when(c && c.u, '<i class="dot dot--urg"></i>') + '</span></button></td>';
+        }) + '</tr>';
+      }) + '</tbody></table>';
+
+    var qk = pick ? 'custom' : quickKey();
+    var hint = pick === 'start' ? 'Choose a start date' : pick === 'end' ? 'Choose an end date · starts ' + recvShort(state.calStart) : '';
+    return btn + '<div class="datepick__pop" role="dialog" aria-label="Choose received date">' +
+      '<div class="datepick__quick"><span class="t-label">Quick ranges</span>' +
+      each(QUICK, function (q) { return '<button type="button" class="datepick__range" ' + act('recvQuick', q[0]) + ' aria-pressed="' + (qk === q[0]) + '">' + e(q[1]) + '</button>'; }) +
+      '<button type="button" id="recv-custom" class="datepick__range" ' + act('recvQuick', 'custom') + ' aria-pressed="' + (qk === 'custom') + '">Custom range' +
+      when(qk === 'custom' && !pick, '<span class="datepick__rangeval">' + e(label) + '</span>') + '</button></div>' +
+      '<div class="datepick__cal"><div class="datepick__nav">' +
+      '<button type="button" class="datepick__navbtn" ' + act('calNav', '-1') + ' aria-label="Previous month">' + ICON.chevL + '</button>' +
+      '<h3 id="cal-h" class="datepick__month" aria-live="polite">' + MONTHS[m] + ' ' + first.slice(0, 4) + '</h3>' +
+      '<button type="button" class="datepick__navbtn" ' + act('calNav', '1') + ' aria-label="Next month">' + ICON.chevR + '</button></div>' +
+      '<p id="cal-hint" class="datepick__hint" aria-live="polite">' + e(hint) + '</p>' +
+      grid +
+      '<div class="datepick__legend"><span><i class="dot dot--new"></i>New referrals</span><span><i class="dot dot--urg"></i>Urgent</span><span><i class="datepick__todaykey"></i>Today</span></div>' +
+      '</div></div></span>';
+  }
+  /* Range preview while choosing an end day (visual only, no re-render) */
+  function previewRange(target) {
+    var g = document.querySelector('.datepick__grid.is-picking');
+    if (!g) return;
+    var s = g.getAttribute('data-start'), b = target && target.closest && target.closest('.cal-day'), h = b ? b.id.slice(4) : s;
+    var lo = s < h ? s : h, hi = s < h ? h : s;
+    Array.prototype.forEach.call(g.querySelectorAll('.cal-day'), function (el) {
+      var iso = el.id.slice(4);
+      el.classList.toggle('is-preview', iso > lo && iso < hi);
+      el.classList.toggle('is-preview-end', iso === h && h !== s);
+    });
+  }
+  function closeRecv(patch) {
+    patch.recvOpen = false; patch.calPick = ''; patch.calStart = '';
+    setState(patch);
+    var b = document.getElementById('recv-btn'); if (b) b.focus();
+  }
+  function focusDay(iso) { var b = document.getElementById('cal-' + iso); if (b) b.focus(); }
+  function moveCalFocus(iso) { setState({ calFocus: iso, calMonth: iso.slice(0, 7) }); focusDay(iso); }
 
   /* Consults table columns; the patient column is always shown */
   var TCOLS = [
-    { k: 'urg', w: 7, label: 'Urgency', td: function (r) { return '<td>' + when(r.urgent, badge('error', e(r.urg))) + '</td>'; } },
+    /* Read-only here: status is changed on the patient page */
+    { k: 'status', w: 11, label: 'Triage status', td: statusText },
     { k: 'pt', w: 12, label: 'Patient', fixed: true, td: function (r) { return '<td><button type="button" class="link name-btn" ' + act('open', r.id) + '>' + e(r.name) + '</button><div class="t-meta">Rec’d ' + recvShort(r.recv) + '</div></td>'; } },
-    { k: 'mrn', w: 6.5, label: 'MRN', td: function (r) { return '<td class="nowrap">' + e(r.mrn) + '</td>'; } },
+    { k: 'mrn', w: 8, label: 'MRN', td: function (r) { return '<td class="nowrap">' + mrnCopy(r.mrn, '', 'mrn-copy--cell') + '</td>'; } },
     { k: 'md', w: 9, label: 'Referring MD', td: function (r) { return '<td>' + e(r.refMd) + '</td>'; } },
-    { k: 'spec', w: 8.5, label: 'Specialty', td: function (r) { return '<td>' + e(r.spec) + '</td>'; } },
+    { k: 'spec', w: 7.5, label: 'Specialty', td: function (r) { return '<td>' + e(r.spec) + '</td>'; } },
     { k: 'ind', w: 11, label: 'Indication', td: function (r) { return '<td class="strong">' + e(r.ind) + '</td>'; } },
-    { k: 'q', w: 14, label: 'Clinical question', cls: 'col-q', td: function (r) { return '<td class="muted">' + e(r.q) + '</td>'; } },
+    { k: 'q', w: 11.5, label: 'Clinical question', cls: 'col-q', td: function (r) { return '<td class="muted">' + e(r.q) + '</td>'; } },
     { k: 'type', w: 6.5, label: 'Consult', td: function (r) { return '<td>' + e(r.type) + '</td>'; } },
-    { k: 'src', w: 6, label: 'Int / Ext', td: function (r) { return '<td>' + e(r.src) + '</td>'; } },
-    { k: 'ai', w: 8.5, label: 'AI decision', td: function (r) { return '<td>' + aiBadge(r.aiShort) + '</td>'; } },
-    { k: 'status', w: 11, label: 'Triage status', td: function (r) { return '<td>' + statusSelect('st-' + r.id, r.status, r.aiRec, 'select--sm', 'Triage status for ' + r.name) + '</td>'; } }
+    { k: 'ai', w: 8.5, label: 'AI decision', td: function (r) { return '<td>' + aiDecision(r) + '</td>'; } },
+    { k: 'urg', w: 9, label: 'Urgency', td: function (r) { return '<td>' + when(r.urgent, '<span class="urg-text">Needs review</span>') + '</td>'; } },
+    { k: 'src', w: 6, label: 'Int / Ext', td: function (r) { return '<td>' + e(r.src) + '</td>'; } }
   ];
   function colPicker() {
     var shown = TCOLS.filter(function (c) { return !state.hideCols[c.k]; }).length;
@@ -386,8 +481,7 @@
       '<button type="button" class="pager__btn" ' + act('next') + ' aria-label="Next referral"' + (hasNext ? '' : ' disabled') + '><span>Next</span>' + ICON.chevR + '</button></nav>' +
       '<div class="pt-header__title"><h1 class="pt-name">' + e(r.name) + '</h1>' + refInfo(p, refDoc) +
       '<span class="pt-meta"><span class="t-small muted">' + p.age + ' ' + p.sex + ' ·</span>' +
-      '<button type="button" class="mrn-copy" ' + act('copyMrn', p.mrn) + ' aria-label="Copy MRN ' + e(p.mrn) + '" title="Copy MRN">MRN ' + e(p.mrn) +
-      (state.mrnCopied === p.mrn ? ICON.check : ICON.copy) + '</button></span>' + when(r.urgent, badge('error', 'Urgent · ' + e(p.urg))) + '</div></div>' +
+      mrnCopy(p.mrn, 'MRN ') + '</span>' + when(r.urgent, badge('error', 'Urgent · ' + e(p.urg))) + '</div></div>' +
       '<div class="pt-header__status">' + statusMenu(p, r) + when(r.status === p.ai.rec, badge('success', ICON.check + 'Matches the AI suggestion')) + '</div>' +
       tabs + '</header>';
   }
@@ -448,7 +542,7 @@
       '<div class="sugg__head"><h2 id="rec-h" class="sugg__title">' + e(tl.headline) + '</h2>' +
       '<span class="sugg__algo">Algorithm: <strong class="strong">' + e(tl.pathName) + '</strong></span></div>' +
       '<p class="sugg__summary">' + e(p.ai.summary) + '</p>' +
-      '<div class="sugg__top"><div class="sugg__pill' + (applied ? ' is-applied' : '') + '"><span>✦ AI suggestion: <strong>' + e(p.ai.rec) + '</strong></span>' +
+      '<div class="sugg__top"><div class="sugg__pill' + (applied ? ' is-applied' : '') + '"><span>✦ AI suggestion: <strong>' + e(aiCat(p.ai.d)[1] + ' / ' + p.ai.rec) + '</strong></span>' +
         when(!applied, '<button type="button" class="btn btn--sm sugg__apply" ' + act('applyAI') + '>Apply</button>') + '</div>' +
         when(applied, '<span id="sugg-match" class="sugg__match" tabindex="-1">' + ICON.check + 'Applied · matches triage status</span>') +
         when(changed, badge('neutral', 'Changed by RN')) + '</div>' +
@@ -969,7 +1063,33 @@
       if (i > 0) openPatient(rows[i - 1].id, state.tab);
     },
     clearSel: function () { setState({ sel: {} }); },
-    clearRecv: function () { setState({ recvOn: '' }); },
+    recvMenu: function () {
+      if (state.recvOpen) { setState({ recvOpen: false, calPick: '' }); return; }
+      var f = state.recvTo || D.TODAY_ISO;
+      setState({ recvOpen: true, calPick: '', calMonth: f.slice(0, 7), calFocus: f, colMenu: false });
+      focusDay(f);
+    },
+    recvQuick: function (k) {
+      if (k === 'custom') {
+        var f = state.recvFrom || D.TODAY_ISO;
+        setState({ calPick: 'start', calStart: '', calMonth: f.slice(0, 7), calFocus: f });
+        focusDay(f); return;
+      }
+      var q = QUICK.filter(function (x) { return x[0] === k; })[0];
+      closeRecv({ recvFrom: q[2], recvTo: q[3] });
+    },
+    calDay: function (iso) {
+      if (state.calPick === 'start') { setState({ calPick: 'end', calStart: iso, calFocus: iso, calMonth: iso.slice(0, 7) }); focusDay(iso); return; }
+      if (state.calPick === 'end') {
+        var s = state.calStart;
+        closeRecv({ recvFrom: s < iso ? s : iso, recvTo: s < iso ? iso : s }); return;
+      }
+      closeRecv({ recvFrom: iso, recvTo: iso });
+    },
+    calNav: function (n) {
+      var month = state.calMonth || D.TODAY_ISO.slice(0, 7);
+      setState({ calMonth: addMonths(month + '-01', +n).slice(0, 7), calFocus: addMonths(state.calFocus || month + '-01', +n) });
+    },
     exportOpen: function () { setState({ exp: true, scope: 'view' }); var c = document.getElementById('exp-close'); if (c) c.focus(); },
     exportOptions: function () { setState({ exp: true, scope: 'sel' }); var c = document.getElementById('exp-close'); if (c) c.focus(); },
     quickSel: function () { exportCsv(allRows().filter(function (r) { return state.sel[r.id]; }), 'selected'); },
@@ -1010,7 +1130,6 @@
     q: function (v) { setState(state.view === 'patient' ? { q: v, view: 'list' } : { q: v }); },
     stage: function (v) { setState({ stage: v }); },
     lookupQ: function (v) { setState({ lookupQ: v }); },
-    recvOn: function (v) { setState({ recvOn: v }); },
     urgOnly: function (v, el) { setState({ urgOnly: el.checked }); },
     sel: function (v, el, id) { setState(put('sel', id, el.checked)); },
     selAll: function (v, el, group) {
@@ -1018,7 +1137,6 @@
       viewRows().filter(function (r) { return group === 'est' ? r.est : !r.est; }).forEach(function (r) { if (el.checked) o[r.id] = true; else delete o[r.id]; });
       setState({ sel: o });
     },
-    status: function (v, el, id) { setStatus(id, v); },
     chatCheck: function (v, el, id) { var o = Object.assign({}, state.chat.checks); o[id] = el.checked; chatSet({ checks: o }); },
     chatOther: function (v) { chatSet({ other: v, picked: v.trim() }); },
     chatMsg: function (v) { state.chatMsg = v; },
@@ -1032,11 +1150,18 @@
 
   document.addEventListener('click', function (ev) {
     if (state.colMenu && !(ev.target.closest && ev.target.closest('.colpick'))) setState({ colMenu: false });
+    if (state.recvOpen && !(ev.target.closest && ev.target.closest('.datepick'))) setState({ recvOpen: false, calPick: '', calStart: '' });
     if (state.statusOpen && !(ev.target.closest && ev.target.closest('.status'))) setState({ statusOpen: false });
   });
   root.addEventListener('click', function (ev) {
     var el = ev.target.closest('[data-act]');
-    if (!el || !root.contains(el) || el.disabled) return;
+    if (!el) {
+      /* A click anywhere on a consult row opens the patient, except the select checkbox or while selecting text */
+      var row = ev.target.closest('tr[data-row]');
+      if (row && !ev.target.closest('.cell-check, input, label, select, textarea, a') && !String(window.getSelection && window.getSelection())) ACTIONS.open(row.getAttribute('data-row'));
+      return;
+    }
+    if (!root.contains(el) || el.disabled) return;
     var fn = ACTIONS[el.getAttribute('data-act')];
     if (fn) fn(el.getAttribute('data-arg'), { target: ev.target, currentTarget: el });
   });
@@ -1069,11 +1194,31 @@
     else if (ev.key === 'Home') { ev.preventDefault(); setChatW(CHAT_W.max); }
     else if (ev.key === 'End') { ev.preventDefault(); setChatW(CHAT_W.min); }
   });
+  root.addEventListener('mouseover', function (ev) { previewRange(ev.target); });
+  root.addEventListener('focusin', function (ev) { previewRange(ev.target); });
+  /* Calendar grid: arrows move by day/week, Home/End to week edges, Page Up/Down by month */
+  root.addEventListener('keydown', function (ev) {
+    var b = ev.target.closest && ev.target.closest('.cal-day');
+    if (!b) return;
+    var iso = b.id.slice(4), wd = dayDate(iso).getUTCDay(), to = null;
+    if (ev.key === 'ArrowLeft') to = addDays(iso, -1);
+    else if (ev.key === 'ArrowRight') to = addDays(iso, 1);
+    else if (ev.key === 'ArrowUp') to = addDays(iso, -7);
+    else if (ev.key === 'ArrowDown') to = addDays(iso, 7);
+    else if (ev.key === 'Home') to = addDays(iso, -wd);
+    else if (ev.key === 'End') to = addDays(iso, 6 - wd);
+    else if (ev.key === 'PageUp') to = addMonths(iso, -1);
+    else if (ev.key === 'PageDown') to = addMonths(iso, 1);
+    if (!to) return;
+    ev.preventDefault();
+    moveCalFocus(to);
+  });
   root.addEventListener('change', onInput);
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape') return;
     if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.ref-info')) { document.activeElement.blur(); return; }
-    if (state.colMenu) { setState({ colMenu: false }); var b = document.getElementById('colpick-btn'); if (b) b.focus(); }
+    if (state.recvOpen) { setState({ recvOpen: false, calPick: '', calStart: '' }); var rb = document.getElementById('recv-btn'); if (rb) rb.focus(); }
+    else if (state.colMenu) { setState({ colMenu: false }); var b = document.getElementById('colpick-btn'); if (b) b.focus(); }
     else if (state.statusOpen) { setState({ statusOpen: false }); var s = document.getElementById('status-btn'); if (s) s.focus(); }
     else if (state.exp) setState({ exp: false });
     else if (state.editing) setState({ editing: false });
