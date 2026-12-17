@@ -146,6 +146,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--text); width: 
 /* ================= form controls ================= */
 .input, .select { min-height: var(--control); border: 1px solid var(--border-control); border-radius: var(--r-sm); background: var(--surface); padding: 0 var(--s2); font-size: var(--fs-body); max-width: 100%; }
 .select--sm { min-height: var(--control-sm); font-size: var(--fs-small); max-width: 220px; }
+/* Native dropdowns use the same chevron and spacing as the custom filter buttons */
+select.select { -webkit-appearance: none; appearance: none; padding-right: 28px; color: var(--text); cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%2329293A' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
 .input:hover, .select:hover { border-color: var(--text-muted); }
 .search { width: 240px; }
 .check { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-small); }
@@ -159,14 +161,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--text); width: 
 
 /* ================= app shell ================= */
 .shell { display: flex; min-height: 100vh; }
-.rail { position: sticky; top: 0; height: 100vh; width: var(--rail-w); flex: none; background: var(--rail); display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding: var(--s3) 0; }
+.rail { position: sticky; top: 0; height: 100vh; width: var(--rail-w); flex: none; background: var(--rail); display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding: 56px 0 var(--s3); } /* Home starts right under the page header's bottom line (header is 56px) */
 .rail :focus-visible { outline-color: var(--focus-on-dark); }
-.rail__mark { width: 32px; height: 32px; border-radius: 50%; background: #FFFFFF; color: var(--rail); font-size: var(--fs-meta); font-weight: 700; display: flex; align-items: center; justify-content: center; margin-bottom: var(--s4); }
 .rail__item { width: 40px; height: 40px; border: 0; border-radius: var(--r); background: transparent; color: var(--rail-icon); display: flex; align-items: center; justify-content: center; position: relative; }
 .rail__item:hover { background: var(--rail-active); color: #FFFFFF; }
 .rail__item.is-active { background: var(--rail-active); color: #FFFFFF; }
 .rail__item.is-active::before { content: ""; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 2px 2px 0; background: var(--focus-on-dark); }
-.rail__avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--rail-active); color: #FFFFFF; border: 1px solid var(--rail-icon); font-size: var(--fs-meta); font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .workspace { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 
 
@@ -293,6 +293,9 @@ button.node:hover { border-color: var(--border-control); }
 /* ---- list filters: dropdowns ---- */
 .input--sm { min-height: var(--control-sm); font-size: var(--fs-small); }
 .select.is-set, .input.is-set { border-color: var(--primary); background-color: var(--tertiary-hover); color: var(--primary); font-weight: 500; }
+.select.is-set { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%234C22BF' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.datepick__btn.is-set { background-image: none; }
+.datepick__btn.is-set svg { color: var(--primary); }
 
 /* ---- rail: hover/focus labels and the "coming soon" item ---- */
 .rail__item[data-tip]::after { content: attr(data-tip); position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); white-space: nowrap; background: var(--text); color: #FFFFFF; font-size: var(--fs-meta); font-weight: 500; padding: var(--s1) var(--s2); border-radius: var(--r-sm); pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 30; }
@@ -571,7 +574,6 @@ button.node:hover { border-color: var(--border-control); }
 .datepick { position: relative; }
 .datepick__btn { display: inline-flex; align-items: center; gap: var(--s2); color: var(--text); cursor: pointer; max-width: none; }
 .datepick__btn svg { flex: none; color: var(--text-muted); }
-.datepick__btn.is-set { border-color: var(--cat-action); }
 .datepick__val { white-space: nowrap; }
 .datepick__pop { position: absolute; z-index: 15; top: calc(100% + var(--s1)); left: 0; display: flex; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: 0 4px 16px rgba(41, 41, 58, .12); }
 .datepick__quick { display: flex; flex-direction: column; gap: var(--s1); min-width: 168px; padding: var(--s4) var(--s3); border-right: 1px solid var(--border); }
@@ -607,3 +609,27 @@ button.node:hover { border-color: var(--border-control); }
 .cal-day.is-range, .cal-day.is-preview { background: var(--ai-bg); border-radius: 0; }
 .cal-day.is-preview-end { border-color: var(--cat-action); border-style: dashed; }
 .datepick__grid { border-spacing: 0 2px; }
+
+/* Table heading info tooltip */
+.head-title { display: inline-flex; align-items: center; gap: var(--s1); }
+.head-tip { position: relative; display: inline-flex; }
+.head-tip__btn { width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; cursor: help; }
+.head-tip:hover .head-tip__btn, .head-tip:focus-within .head-tip__btn { background: var(--secondary); border-color: var(--border-control); color: var(--cat-action); }
+.head-tip__pop { display: none; position: absolute; top: calc(100% + 8px); left: -8px; z-index: 45; width: max-content; max-width: 320px; padding: var(--s2) var(--s3); background: var(--text); color: #FFFFFF; border-radius: var(--r-sm); font-size: var(--fs-small); line-height: var(--lh-small, 18px); font-weight: 400; box-shadow: 0 4px 16px rgba(41, 41, 58, .18); }
+.head-tip__pop::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
+.head-tip:hover .head-tip__pop, .head-tip:focus-within .head-tip__pop { display: block; }
+
+/* Filter dropdowns (Patients, Stage): button + listbox in the page's menu style */
+.fsel { position: relative; }
+.fsel__btn { display: inline-flex; align-items: center; gap: var(--s2); padding-right: var(--s2); cursor: pointer; max-width: none; }
+.fsel__btn.is-set { background-image: none; }
+.fsel__val { white-space: nowrap; }
+.fsel__btn svg { flex: none; color: var(--text); transition: transform .15s; }
+.fsel__btn.is-set svg { color: var(--primary); }
+.fsel__btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.fsel__menu { position: absolute; top: calc(100% + var(--s1)); left: 0; z-index: 15; min-width: 100%; width: max-content; max-height: min(420px, 60vh); overflow-y: auto; padding: var(--s1) 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: 0 4px 16px rgba(41, 41, 58, .12); }
+.fsel__opt { width: 100%; display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 var(--s4) 0 var(--s3); border: 0; background: var(--surface); color: var(--text); text-align: left; font-size: var(--fs-small); white-space: nowrap; cursor: pointer; }
+.fsel__opt:hover { background: var(--workspace); }
+.fsel__opt.is-current { color: var(--primary); font-weight: 600; background: var(--tertiary-hover); }
+.fsel__opt:focus-visible { outline-offset: -2px; }
+.fsel__check { width: 14px; flex: none; display: inline-flex; }
